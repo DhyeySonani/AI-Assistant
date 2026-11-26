@@ -14,7 +14,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+
+static void sleep_ms(long ms) {
+    struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+    nanosleep(&ts, NULL);
+}
 
 static volatile sig_atomic_t g_running = 1;
 static volatile sig_atomic_t g_restart_req = 0;
@@ -23,7 +29,7 @@ static pid_t g_child_pid = -1;
 static void stop_child(void) {
     if (g_child_pid > 0) {
         kill(-g_child_pid, SIGTERM);
-        usleep(400000);
+        sleep_ms(400);
         kill(-g_child_pid, SIGKILL);
         waitpid(g_child_pid, NULL, 0);
         g_child_pid = -1;
@@ -58,7 +64,7 @@ static void *hotkey_thread(void *arg) {
                 kill(g_child_pid, SIGTERM);
             }
         } else {
-            usleep(80000);
+            sleep_ms(80);
         }
     }
     XCloseDisplay(dpy);
@@ -88,7 +94,7 @@ int main(int argc, char **argv) {
         g_child_pid = -1;
         int code = WIFEXITED(status) ? WEXITSTATUS(status) : 1;
         if (code == 0 && !g_restart_req) break;
-        usleep(400000);
+        sleep_ms(400);
     }
     return 0;
 }
