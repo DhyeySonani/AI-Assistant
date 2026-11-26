@@ -21,4 +21,6 @@ android/.gradle/
 macos/JarvisAssistant.dmg
 ios/JarvisAssistant.xcarchive/
 ios/.build/
+ios/Sources/Resources/mobile_models/*
+!ios/Sources/Resources/mobile_models/.gitkeep
 linux/jarvis-assistant

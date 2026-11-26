@@ -7,7 +7,25 @@ let package = Package(
     products: [
         .library(name: "JarvisAssistantIOS", targets: ["JarvisAssistantIOS"])
     ],
+    dependencies: [
+        .package(url: "https://github.com/k2-fsa/sherpa-onnx", exact: "2.0.3"),
+        .package(url: "https://github.com/csukuangfj/onnxruntime-libs", exact: "1.28.2"),
+    ],
     targets: [
-        .target(name: "JarvisAssistantIOS", path: "Sources")
+        .target(
+            name: "JarvisAssistantIOS",
+            dependencies: [
+                .product(name: "sherpa-onnx", package: "sherpa-onnx"),
+                .product(name: "onnxruntime-macos", package: "onnxruntime-libs", condition: .when(platforms: [.macOS])),
+                .product(name: "onnxruntime-ios", package: "onnxruntime-libs", condition: .when(platforms: [.iOS])),
+            ],
+            path: "Sources",
+            resources: [
+                .copy("Resources/mobile_models")
+            ],
+            linkerSettings: [
+                .linkedLibrary("c++")
+            ]
+        )
     ]
 )

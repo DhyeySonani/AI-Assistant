@@ -8,18 +8,73 @@ import WebKit
 @main
 struct JarvisAssistantApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var voiceEngine = OfflineVoiceEngine()
     @State private var reloadToken = UUID()
+    @State private var commandText = ""
+    @State private var showWebSheet = false
 
     var body: some Scene {
         WindowGroup {
-            JarvisWebView(url: URL(string: "http://127.0.0.1:8000")!, reloadToken: reloadToken)
-                .ignoresSafeArea()
-                .onOpenURL { url in
-                    if url.scheme == "jarvis", url.host == "restart" {
-                        appDelegate.restartAssistantSession()
-                        reloadToken = UUID()
+            NavigationView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(voiceEngine.statusText)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+
+                    HStack(spacing: 8) {
+                        TextField("Offline command or 'translate hello to Hindi'", text: $commandText)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Run") {
+                            let cmd = commandText
+                            commandText = ""
+                            voiceEngine.processManualText(cmd)
+                        }
+                        .buttonStyle(.borderedProminent)
                     }
+
+                    HStack(spacing: 12) {
+                        Button("Restart Voice") {
+                            voiceEngine.stop()
+                            appDelegate.restartAssistantSession()
+                            voiceEngine.start()
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button("Web UI") {
+                            showWebSheet = true
+                        }
+                        .buttonStyle(.bordered)
+                    }
+
+                    List(voiceEngine.logLines.indices, id: \.self) { idx in
+                        Text(voiceEngine.logLines[idx])
+                            .font(.caption)
+                    }
+                    .listStyle(.plain)
                 }
+                .padding()
+                .navigationTitle("Jarvis Offline AI")
+            }
+            .onAppear {
+                voiceEngine.start()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("JarvisRestartRequested"))) { _ in
+                voiceEngine.stop()
+                voiceEngine.start()
+                reloadToken = UUID()
+            }
+            .onOpenURL { url in
+                if url.scheme == "jarvis", url.host == "restart" {
+                    appDelegate.restartAssistantSession()
+                    voiceEngine.stop()
+                    voiceEngine.start()
+                    reloadToken = UUID()
+                }
+            }
+            .sheet(isPresented: $showWebSheet) {
+                JarvisWebView(url: URL(string: "http://127.0.0.1:8000")!, reloadToken: reloadToken)
+                    .ignoresSafeArea()
+            }
         }
     }
 }

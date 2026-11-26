@@ -23,11 +23,16 @@ class AssistantForegroundService : Service() {
         const val NOTIF_ID = 7001
         const val ACTION_START = "com.jarvis.assistant.ACTION_START"
         const val ACTION_RESTART = "com.jarvis.assistant.ACTION_RESTART"
+        const val ACTION_START_VOICE = "com.jarvis.assistant.ACTION_START_VOICE"
+        const val ACTION_PROCESS_TEXT = "com.jarvis.assistant.ACTION_PROCESS_TEXT"
+        const val EXTRA_TEXT = "extra_text"
     }
 
     private val pythonExecutor = Executors.newSingleThreadExecutor()
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    @Volatile
+    private var voiceEngine: OfflineVoiceEngine? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -36,18 +41,24 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val isRestart = intent?.action == ACTION_RESTART
+        val action = intent?.action
+        val isRestart = action == ACTION_RESTART
+        val manualText = if (action == ACTION_PROCESS_TEXT) intent.getStringExtra(EXTRA_TEXT) else null
         val notif = buildNotification(
             if (isRestart) {
-                "Restarting embedded Chaquopy assistant..."
+                "Restarting offline AI + Chaquopy..."
             } else {
-                "Running in background (display-off active)"
+                "Offline Whisper/Piper/NLLB active (display-off ready)"
             }
         )
         startForeground(NOTIF_ID, notif)
 
         pythonExecutor.execute {
             runEmbeddedPython(restart = isRestart)
+            ensureVoiceEngineStarted(forceRestart = isRestart || action == ACTION_START_VOICE)
+            if (!manualText.isNullOrBlank()) {
+                voiceEngine?.processManualText(manualText)
+            }
         }
         return START_STICKY
     }
@@ -88,6 +99,33 @@ class AssistantForegroundService : Service() {
         }
     }
 
+    private fun ensureVoiceEngineStarted(forceRestart: Boolean) {
+        if (forceRestart) {
+            voiceEngine?.stop()
+            voiceEngine = null
+        }
+        if (voiceEngine != null) return
+        val engine = OfflineVoiceEngine(
+            context = this,
+            onStatusUpdate = { status ->
+                try {
+                    val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                    mgr?.notify(NOTIF_ID, buildNotification(status))
+                    Python.getInstance().getModule("android_entry").callAttr("publish_event", "status", status)
+                } catch (_: Exception) {
+                }
+            },
+            onTranscriptUpdate = { line ->
+                try {
+                    Python.getInstance().getModule("android_entry").callAttr("publish_event", "system", line)
+                } catch (_: Exception) {
+                }
+            },
+        )
+        voiceEngine = engine
+        engine.start()
+    }
+
     private fun buildNotification(text: String): Notification {
         val restartIntent = Intent(this, AssistantForegroundService::class.java).apply {
             action = ACTION_RESTART
@@ -120,6 +158,8 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        voiceEngine?.stop()
+        voiceEngine = null
         releaseLocks()
         pythonExecutor.shutdownNow()
         super.onDestroy()

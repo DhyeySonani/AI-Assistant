@@ -1250,6 +1250,128 @@ def test_pyinstaller_and_chaquopy_packaging():
     print("OK")
 
 
+def test_mobile_offline_ai_engines_and_models():
+    """Verify offline Whisper/Piper/VAD/NLLB bundler, Chaquopy router, Android/iOS engines, and CI workflow."""
+    print("[Test 14] Mobile offline AI (Whisper/Piper/VAD/NLLB & CI)...", end=" ", flush=True)
+    import json
+    import tarfile
+    import importlib
+
+    root_dir = Path(__file__).resolve().parent.parent
+    scripts_dir = root_dir / "scripts"
+    android_py = root_dir / "android" / "app" / "src" / "main" / "python"
+    sys.path.insert(0, str(scripts_dir))
+    sys.path.insert(0, str(android_py))
+    try:
+        prepare_mod = importlib.import_module("prepare_mobile_models")
+        android_entry = importlib.import_module("android_entry")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            # 1. Test NLLB tokenizer asset conversion
+            tok_json = tmp_path / "tokenizer.json"
+            tok_json.write_text(
+                json.dumps(
+                    {
+                        "model": {
+                            "type": "BPE",
+                            "unk_token": "<unk>",
+                            "vocab": {"<s>": 0, "<pad>": 1, "</s>": 2, "<unk>": 3, "▁hello": 4},
+                            "merges": ["▁ h", "▁h e"],
+                        },
+                        "added_tokens": [
+                            {"id": 5, "content": "eng_Latn"},
+                            {"id": 6, "content": "hin_Deva"},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cfg_json = tmp_path / "config.json"
+            cfg_json.write_text(
+                json.dumps({"d_model": 1024, "decoder_layers": 12, "decoder_attention_heads": 16, "decoder_start_token_id": 2}),
+                encoding="utf-8",
+            )
+            out_nllb = tmp_path / "nllb_out"
+            assets = prepare_mod.extract_nllb_tokenizer_assets(tok_json, out_nllb, cfg_json)
+            vocab_lines = assets["vocab"].read_text(encoding="utf-8").splitlines()
+            assert vocab_lines == ["<s>", "<pad>", "</s>", "<unk>", "▁hello", "eng_Latn", "hin_Deva"]
+            assert assets["merges"].read_text(encoding="utf-8").splitlines() == ["▁ h", "▁h e"]
+            meta = json.loads(assets["meta"].read_text(encoding="utf-8"))
+            assert meta["lang_ids"] == {"eng_Latn": 5, "hin_Deva": 6}
+            assert meta["head_dim"] == 64
+
+            # 2. Test tar.bz2 selective extraction normalization
+            tar_file = tmp_path / "whisper.tar.bz2"
+            with tarfile.open(tar_file, "w:bz2") as tf:
+                for sub_name, content in (
+                    ("sherpa-onnx-whisper-small/small-encoder.int8.onnx", b"ENC"),
+                    ("sherpa-onnx-whisper-small/small-decoder.int8.onnx", b"DEC"),
+                    ("sherpa-onnx-whisper-small/small-tokens.txt", b"TOK"),
+                ):
+                    p = tmp_path / Path(sub_name).name
+                    p.write_bytes(content)
+                    tf.add(p, arcname=sub_name)
+            w_out = tmp_path / "whisper_out"
+            prepare_mod._extract_matching_members(
+                tar_file,
+                {"encoder.int8.onnx": "-encoder.int8.onnx", "decoder.int8.onnx": "-decoder.int8.onnx", "tokens.txt": "-tokens.txt"},
+                w_out,
+            )
+            assert (w_out / "encoder.int8.onnx").read_bytes() == b"ENC"
+            assert (w_out / "decoder.int8.onnx").read_bytes() == b"DEC"
+            assert (w_out / "tokens.txt").read_bytes() == b"TOK"
+
+        # 3. Test Chaquopy offline voice command dispatcher
+        tr_hi = json.loads(android_entry.process_voice_command("translate good morning to Hindi", "en", "eng_Latn"))
+        assert tr_hi["action"] == "translate"
+        assert tr_hi["tgt_nllb"] == "hin_Deva" and tr_hi["tgt_short"] == "hi"
+        assert tr_hi["source_text"].lower() == "good morning"
+
+        tr_gu = json.loads(android_entry.process_voice_command("how do you say thank you in Gujarati", "en", "eng_Latn"))
+        assert tr_gu["action"] == "translate" and tr_gu["tgt_nllb"] == "guj_Gujr"
+
+        assert json.loads(android_entry.process_voice_command("open Wi-Fi settings"))["action"] == "wifi_settings"
+        assert json.loads(android_entry.process_voice_command("connect bluetooth"))["action"] == "bluetooth_settings"
+        assert json.loads(android_entry.process_voice_command("open WhatsApp"))["action"] == "open_app"
+        assert json.loads(android_entry.process_voice_command("go to sleep"))["action"] == "sleep"
+    finally:
+        for p in (str(scripts_dir), str(android_py)):
+            if p in sys.path:
+                sys.path.remove(p)
+
+    # 4. Verify Android & iOS offline engine sources & CI wiring
+    android_pkg = root_dir / "android" / "app" / "src" / "main" / "java" / "com" / "jarvis" / "assistant"
+    gradle_txt = (root_dir / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+    assert "sherpa-onnx-static-link-onnxruntime.aar" in gradle_txt
+    assert "com.microsoft.onnxruntime:onnxruntime-android:1.20.0" in gradle_txt
+    assert "noCompress" in gradle_txt
+
+    nllb_kt = (android_pkg / "NllbOnnxTranslator.kt").read_text(encoding="utf-8")
+    voice_kt = (android_pkg / "OfflineVoiceEngine.kt").read_text(encoding="utf-8")
+    mgr_kt = (android_pkg / "MobileModelManager.kt").read_text(encoding="utf-8")
+    assert "encoder_model_quantized.onnx" in nllb_kt and "use_cache_branch" in nllb_kt
+    assert "OfflineRecognizer" in voice_kt and "OfflineTts" in voice_kt and "SileroVadModelConfig" in voice_kt
+    assert "ensureNllbExtracted" in mgr_kt
+
+    ios_src = root_dir / "ios" / "Sources"
+    pkg_swift = (root_dir / "ios" / "Package.swift").read_text(encoding="utf-8")
+    nllb_swift = (ios_src / "NllbOnnxTranslator.swift").read_text(encoding="utf-8")
+    voice_swift = (ios_src / "OfflineVoiceEngine.swift").read_text(encoding="utf-8")
+    app_swift = (ios_src / "JarvisAssistantApp.swift").read_text(encoding="utf-8")
+    assert "k2-fsa/sherpa-onnx" in pkg_swift and "csukuangfj/onnxruntime-libs" in pkg_swift
+    assert "OrtGetApiBase" in nllb_swift and "use_cache_branch" in nllb_swift
+    assert "SherpaOnnxOfflineRecognizer" in voice_swift and "SherpaOnnxVoiceActivityDetectorWrapper" in voice_swift and "SherpaOnnxOfflineTtsWrapper" in voice_swift
+    assert "OfflineVoiceEngine" in app_swift
+
+    wf = (root_dir / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    assert "prepare_mobile_models.py --platform android --clean-cache" in wf
+    assert "prepare_mobile_models.py --platform ios --clean-cache" in wf
+    assert "-skipPackagePluginValidation" in wf
+
+    print("OK")
+
+
 if __name__ == "__main__":
     test_discovery_rejects_stale_and_random_mac()
     test_powershell_scripts_parse_cleanly()
@@ -1264,4 +1386,5 @@ if __name__ == "__main__":
     test_cross_platform_profiles_and_fallbacks()
     test_autostart_sleeplock_hotkey_and_dist_folders()
     test_pyinstaller_and_chaquopy_packaging()
+    test_mobile_offline_ai_engines_and_models()
     print("\nALL_TRANSFERS_AND_GUI_TESTS_PASSED")

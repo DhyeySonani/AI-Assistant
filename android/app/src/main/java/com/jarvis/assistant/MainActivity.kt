@@ -10,6 +10,9 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -31,7 +34,57 @@ class MainActivity : AppCompatActivity() {
             webViewClient = WebViewClient()
             loadUrl("http://127.0.0.1:8000")
         }
-        setContentView(webView)
+
+        val input = EditText(this).apply {
+            hint = "Offline command or 'translate hello to Hindi'"
+            setSingleLine(true)
+        }
+        val runBtn = Button(this).apply {
+            text = "Run"
+            setOnClickListener {
+                val cmd = input.text?.toString()?.trim().orEmpty()
+                if (cmd.isNotEmpty()) {
+                    input.setText("")
+                    val i = Intent(this@MainActivity, AssistantForegroundService::class.java).apply {
+                        action = AssistantForegroundService.ACTION_PROCESS_TEXT
+                        putExtra(AssistantForegroundService.EXTRA_TEXT, cmd)
+                    }
+                    ContextCompat.startForegroundService(this@MainActivity, i)
+                }
+            }
+        }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(16, 12, 16, 12)
+            addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(runBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(webView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        setContentView(root)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1001) {
+            val micGranted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (micGranted) {
+                val svcIntent = Intent(this, AssistantForegroundService::class.java).apply {
+                    action = AssistantForegroundService.ACTION_START_VOICE
+                }
+                ContextCompat.startForegroundService(this, svcIntent)
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
