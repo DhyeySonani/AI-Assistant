@@ -26,7 +26,7 @@ sacremoses>=0.1.0; sys_platform != "ios"
 piper-tts>=1.4.0; sys_platform != "ios"
 onnxruntime-directml>=1.16.0; sys_platform == "win32"
 onnxruntime>=1.16.0; sys_platform != "win32" and sys_platform != "ios"
-optimum>=1.16.0; sys_platform != "ios"
+optimum[onnxruntime]>=1.16.0; sys_platform != "ios"
 
 # Model / voice downloads + system process/disk metrics
 huggingface_hub>=0.20.0

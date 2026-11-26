@@ -62,7 +62,7 @@ hiddenimports += collect_submodules("file_transfer")
 hiddenimports += collect_submodules("device_manager")
 
 binaries = []
-for pkg in ("piper", "onnxruntime", "sounddevice", "qrcode"):
+for pkg in ("piper", "onnxruntime", "optimum", "optimum.onnxruntime", "sounddevice", "qrcode"):
     try:
         d, b, h = collect_all(pkg)
         datas += d

@@ -114,6 +114,11 @@ def download_voices(languages: list[str]) -> None:
             if downloaded.resolve() != dest.resolve():
                 dest.write_bytes(downloaded.read_bytes())
             print(f"  -> {dest}")
+    import shutil
+    for sub in ("en", "hi", "gu", ".cache"):
+        p = VOICES_DIR / sub
+        if p.exists():
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def install_argos_packages() -> None:
@@ -139,9 +144,10 @@ def prefetch_nllb() -> None:
 
 
 def download_whisper(model_size: str) -> None:
-    """Download Quantized Whisper ONNX model to models/whisper-{model_size}-onnx-quantized if not already present."""
+    """Download Quantized Whisper ONNX model directly via Hugging Face Hub to models/whisper-{model_size}-onnx-quantized."""
+    import shutil
     dest_dir = ROOT / "models" / f"whisper-{model_size}-onnx-quantized"
-    if dest_dir.exists() and any(dest_dir.iterdir()):
+    if (dest_dir / "encoder_model_quantized.onnx").exists() and (dest_dir / "decoder_model_merged_quantized.onnx").exists():
         print(f"Whisper {model_size} Quantized ONNX model already present: {dest_dir}")
         return
 
@@ -149,31 +155,45 @@ def download_whisper(model_size: str) -> None:
     if model_size in ["medium", "large-v3"]:
         repo_id = f"onnx-community/whisper-{model_size}-ONNX"
     print(f"\nDownloading Quantized Whisper {model_size} ONNX model from '{repo_id}' (Int8 quantized files)...")
-    
-    from optimum.onnxruntime import ORTModelForSpeechSeq2Seq
-    from transformers import AutoProcessor
-    
-    # Download specific quantized files via HF optimum caching
-    model = ORTModelForSpeechSeq2Seq.from_pretrained(
-        repo_id,
-        subfolder="onnx",
-        export=False,
-        encoder_file_name="encoder_model_quantized.onnx",
-        decoder_file_name="decoder_model_merged_quantized.onnx",
-        decoder_with_past_file_name="decoder_model_merged_quantized.onnx",
-        provider="CPUExecutionProvider",
-        use_cache=True
-    )
-    processor = AutoProcessor.from_pretrained(f"openai/whisper-{model_size}")
-    
-    # Save directly to the destination directory
+
     dest_dir.mkdir(parents=True, exist_ok=True)
-    model.save_pretrained(
-        dest_dir,
-        encoder_name="encoder_model_quantized.onnx",
-        decoder_name="decoder_model_merged_quantized.onnx"
-    )
-    processor.save_pretrained(dest_dir)
+    required_files = [
+        "added_tokens.json",
+        "config.json",
+        "generation_config.json",
+        "merges.txt",
+        "normalizer.json",
+        "preprocessor_config.json",
+        "special_tokens_map.json",
+        "tokenizer.json",
+        "tokenizer_config.json",
+        "vocab.json",
+        "onnx/encoder_model_quantized.onnx",
+        "onnx/decoder_model_merged_quantized.onnx",
+    ]
+    for remote_name in required_files:
+        local_dest = dest_dir / Path(remote_name).name
+        if local_dest.exists():
+            continue
+        try:
+            dl_path = Path(
+                hf_hub_download(
+                    repo_id=repo_id,
+                    filename=remote_name,
+                    local_dir=dest_dir,
+                    local_dir_use_symlinks=False,
+                )
+            )
+            if dl_path.resolve() != local_dest.resolve():
+                shutil.copy2(dl_path, local_dest)
+        except Exception as err:
+            if remote_name in ("onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx", "config.json"):
+                raise RuntimeError(f"Failed downloading essential Whisper file {remote_name}: {err}") from err
+
+    # Remove nested onnx/ and .cache/ staging folders left by hf_hub_download
+    for cleanup_dir in (dest_dir / "onnx", dest_dir / ".cache"):
+        if cleanup_dir.exists():
+            shutil.rmtree(cleanup_dir, ignore_errors=True)
     redundant_past = dest_dir / "decoder_with_past_model.onnx"
     if redundant_past.exists():
         redundant_past.unlink()
