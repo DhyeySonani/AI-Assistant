@@ -1,0 +1,20 @@
+# Downloaded models, voices & runtime binaries (fetched via setup_models.py)
+models/
+voices/
+piper/
+.assistant_temp/
+
+# Python caches & local runtime state
+__pycache__/
+*.py[cod]
+*.db
+web_ui_url.txt
+
+# Mobile/macOS build outputs
+android/JarvisAssistant.apk
+android/app/build/
+android/.gradle/
+macos/JarvisAssistant.dmg
+ios/JarvisAssistant.xcarchive/
+ios/.build/
+linux/jarvis-assistant

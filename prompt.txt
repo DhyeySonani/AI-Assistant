@@ -1,0 +1,2 @@
+assistant tells OS to implement custom bluetooth file receiving mechanism when 
+assistant is active and fallback to its mechanism  when assistant is inactive

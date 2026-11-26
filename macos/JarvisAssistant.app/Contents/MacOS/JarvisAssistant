@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+APP_MACOS_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT_DIR="$(cd "$APP_MACOS_DIR/../../../.." && pwd)"
+if [ "$1" = "--restart" ]; then
+    pkill -f "interactive_speech_assistant.py" 2>/dev/null || true
+    pkill -f "platform_supervisor.py" 2>/dev/null || true
+    sleep 1
+fi
+cd "$ROOT_DIR" || exit 1
+PY_BIN="${JARVIS_PYTHON:-python3}"
+if command -v caffeinate >/dev/null 2>&1; then
+    exec caffeinate -i -s "$PY_BIN" "$ROOT_DIR/src/platform_supervisor.py"
+else
+    exec "$PY_BIN" "$ROOT_DIR/src/platform_supervisor.py"
+fi

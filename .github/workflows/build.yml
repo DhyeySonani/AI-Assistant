@@ -1,0 +1,88 @@
+name: Build Cross-Platform Executables
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc
+      - name: Build Windows .exe
+        shell: cmd
+        run: |
+          cd windows
+          C:\msys64\ucrt64\bin\gcc.exe -O2 -mwindows -municode -static -Wall -Wextra JarvisAssistant.c -o JarvisAssistant.exe -luser32 -lkernel32 -lshell32
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: windows/JarvisAssistant.exe
+
+  build-linux-chromeos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install X11 dev headers
+        run: sudo apt-get update && sudo apt-get install -y gcc libx11-dev
+      - name: Build Linux / ChromeOS binary
+        run: |
+          chmod +x linux/build_linux.sh
+          ./linux/build_linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-chromeos-bin
+          path: linux/jarvis-assistant
+
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Build Android .apk
+        run: |
+          cd android
+          gradle assembleDebug
+          cp -f app/build/outputs/apk/debug/*.apk ./JarvisAssistant.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: android/JarvisAssistant.apk
+
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build macOS .dmg
+        run: |
+          chmod +x macos/build_dmg.sh macos/JarvisAssistant.app/Contents/MacOS/JarvisAssistant
+          ./macos/build_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: macos/JarvisAssistant.dmg
+
+  build-ios-archive:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build unsigned iOS archive
+        run: |
+          cd ios
+          xcodebuild -scheme JarvisAssistantIOS -destination "generic/platform=iOS" -configuration Release archive -archivePath ./JarvisAssistant.xcarchive CODE_SIGNING_ALLOWED=NO
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-xcarchive
+          path: ios/JarvisAssistant.xcarchive

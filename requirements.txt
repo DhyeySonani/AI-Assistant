@@ -1,0 +1,36 @@
+# Offline speech assistant — cross-platform install with:
+#   python -m pip install -r requirements.txt
+#   python setup_models.py
+#
+# Supports: Windows, macOS, Linux desktop, ChromeOS (Crostini), Android (Termux), and iOS/iPadOS (headless/Web UI).
+
+# Core numeric / Web UI / QR stack (all 6 platforms including iOS/Android)
+numpy>=1.24.0
+scipy>=1.11.0; sys_platform != "ios"
+requests>=2.31.0
+langdetect>=1.0.9
+qrcode[pil]>=7.4.2
+
+# Audio I/O + VAD + ASR (desktops, ChromeOS Crostini, Android Termux; iOS uses Web UI / native bridge)
+torch>=2.0.0; sys_platform != "ios"
+torchaudio>=2.0.0; sys_platform != "ios"
+sounddevice>=0.4.6; sys_platform != "ios"
+
+# Offline translation — Argos (en/hi + pivot) + NLLB fallback (Gujarati, etc.)
+argostranslate>=1.9.6; sys_platform != "ios"
+transformers>=4.36.0; sys_platform != "ios"
+sentencepiece>=0.2.0; sys_platform != "ios"
+sacremoses>=0.1.0; sys_platform != "ios"
+
+# Piper TTS + ONNX Runtime (DirectML on Windows; CoreML/CUDA/CPU on macOS/Linux/ChromeOS/Android)
+piper-tts>=1.4.0; sys_platform != "ios"
+onnxruntime-directml>=1.16.0; sys_platform == "win32"
+onnxruntime>=1.16.0; sys_platform != "win32" and sys_platform != "ios"
+optimum>=1.16.0; sys_platform != "ios"
+
+# Model / voice downloads + system process/disk metrics
+huggingface_hub>=0.20.0
+psutil>=5.9.0; sys_platform != "ios"
+
+# Desktop Qt Overlay GUI (Windows, macOS, Linux/ChromeOS desktop; Android & iOS auto-use Web UI at :8000)
+PySide6>=6.5.0; sys_platform == "win32" or sys_platform == "darwin" or (sys_platform == "linux" and platform_machine != "armv7l")

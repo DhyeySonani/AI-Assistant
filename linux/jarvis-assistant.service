@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis Cross-Platform AI Assistant (Sleep-Resilient & Auto-Restart)
+After=graphical-session.target network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/AI_assistant
+ExecStart=/usr/bin/env python3 %h/AI_assistant/src/platform_supervisor.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

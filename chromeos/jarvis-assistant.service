@@ -1,0 +1,13 @@
+[Unit]
+Description=Jarvis Assistant (ChromeOS Crostini)
+After=default.target network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/AI_assistant
+ExecStart=/usr/bin/env python3 %h/AI_assistant/src/platform_supervisor.py --headless
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

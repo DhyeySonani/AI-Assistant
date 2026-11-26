@@ -1,0 +1,44 @@
+[
+  {
+    "device_id": "host_local",
+    "name": "This PC (DESKTOP-GI5SAIR)",
+    "platform": "windows",
+    "lock_type": "none",
+    "last_known_lock_state": "unlocked",
+    "authorized": true,
+    "has_stored_credentials": false,
+    "preferred_transport": "lan",
+    "available_transports": [
+      "lan",
+      "bluetooth_hid"
+    ],
+    "ip_address": "127.0.0.1",
+    "mac_address": null,
+    "usb_serial": null,
+    "bluetooth_address": null,
+    "last_seen": 1795091731.4321275,
+    "metadata": {
+      "is_host": true
+    }
+  },
+  {
+    "device_id": "win_local",
+    "name": "This PC (Windows Host)",
+    "platform": "windows",
+    "lock_type": "none",
+    "last_known_lock_state": "unlocked",
+    "authorized": true,
+    "has_stored_credentials": false,
+    "preferred_transport": "lan",
+    "available_transports": [
+      "lan",
+      "bluetooth_hid"
+    ],
+    "ip_address": "127.0.0.1",
+    "mac_address": null,
+    "usb_serial": null,
+    "bluetooth_address": null,
+    "last_seen": 1793524317.6877148,
+    "metadata": {}
+  }
+]

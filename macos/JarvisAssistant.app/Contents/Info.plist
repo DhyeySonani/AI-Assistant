@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>JarvisAssistant</string>
+  <key>CFBundleIdentifier</key><string>com.jarvis.assistant</string>
+  <key>CFBundleName</key><string>Jarvis Assistant</string>
+  <key>CFBundleVersion</key><string>1.0.0</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>NSMicrophoneUsageDescription</key><string>Jarvis Assistant uses your microphone for offline voice commands and translation.</string>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>Jarvis Assistant uses Bluetooth for local file transfers and paired devices.</string>
+</dict>
+</plist>

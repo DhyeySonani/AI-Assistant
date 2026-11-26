@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis Assistant
+Comment=Auto-start AI Assistant with Alt+A restart supervisor
+Exec=python3 src/platform_supervisor.py
+X-GNOME-Autostart-enabled=true
+Terminal=false

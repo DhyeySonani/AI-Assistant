@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jarvis Assistant Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #0b0c10;
+            --card-bg: rgba(18, 18, 24, 0.82);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            
+            /* Status Colors */
+            --color-idle: #64748b;
+            --color-listening: #06b6d4;
+            --color-thinking: #f59e0b;
+            --color-speaking: #10b981;
+            --color-muted: #f43f5e;
+            
+            --theme-glow: var(--color-idle);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Outfit', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(at 10% 20%, rgba(6, 182, 212, 0.04) 0px, transparent 50%),
+                radial-gradient(at 90% 80%, rgba(167, 139, 250, 0.04) 0px, transparent 50%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 16px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        /* Glassmorphic Card */
+        .card {
+            background: var(--card-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--border-color);
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 20px;
+            transition: all 0.4s ease;
+        }
+
+        /* Header / Status Section */
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            padding-bottom: 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        /* Status Dot with dynamic glow & pulse */
+        .status-container {
+            position: relative;
+            width: 24px;
+            height: 24px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: var(--theme-glow);
+            transition: background-color 0.4s ease, box-shadow 0.4s ease;
+            box-shadow: 0 0 12px var(--theme-glow);
+            animation: pulse 2s infinite ease-in-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.3);
+                opacity: 0.8;
+                box-shadow: 0 0 20px var(--theme-glow);
+            }
+        }
+
+        .status-text {
+            font-size: 13px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+            transition: color 0.4s ease;
+        }
+
+        /* Conversation Display Area */
+        .display-area {
+            width: 100%;
+            height: 260px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 4px;
+            scroll-behavior: smooth;
+        }
+
+        /* Scrollbar styling */
+        .display-area::-webkit-scrollbar {
+            width: 4px;
+        }
+        .display-area::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .display-area::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 2px;
+        }
+
+        /* Transcript bubble styles */
+        .message {
+            max-width: 90%;
+            padding: 12px 16px;
+            border-radius: 16px;
+            font-size: 14px;
+            line-height: 1.5;
+            animation: fadeIn 0.3s ease forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            background: rgba(6, 182, 212, 0.08);
+            border: 1px solid rgba(6, 182, 212, 0.15);
+            color: #06b6d4;
+            align-self: flex-start;
+            border-top-left-radius: 4px;
+        }
+
+        .message.system {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            color: var(--text-primary);
+            align-self: flex-end;
+            border-top-right-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-top: 4px;
+            text-align: right;
+            display: block;
+        }
+
+        /* Live Draft Section */
+        .draft-container {
+            width: 100%;
+            min-height: 50px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px dashed rgba(255, 255, 255, 0.06);
+            border-radius: 16px;
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13.5px;
+            color: var(--text-secondary);
+        }
+
+        .draft-indicator {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: var(--color-listening);
+            animation: blink 1.2s infinite;
+            display: none;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 1; }
+        }
+
+        .draft-text {
+            font-style: italic;
+        }
+
+        /* Footer Connection Details */
+        .footer {
+            font-size: 11px;
+            color: var(--text-secondary);
+            text-align: center;
+            opacity: 0.7;
+        }
+
+        /* Search result card styling */
+        .search-result-card {
+            background: rgba(255, 255, 255, 0.03) !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
+            border-radius: 18px;
+            padding: 16px;
+            margin-top: 10px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+            animation: cardFadeIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+            align-self: flex-end;
+            max-width: 95%;
+        }
+
+        @keyframes cardFadeIn {
+            from { opacity: 0; transform: translateY(15px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .search-card-title {
+            font-size: 17px;
+            font-weight: 700;
+            color: #06b6d4;
+            text-shadow: 0 0 10px rgba(6, 182, 212, 0.2);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            padding-bottom: 6px;
+        }
+
+        .search-card-desc {
+            font-size: 13px;
+            line-height: 1.5;
+            color: var(--text-primary);
+        }
+
+        .search-card-img {
+            width: 100%;
+            max-height: 180px;
+            object-fit: cover;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .video-container {
+            position: relative;
+            padding-bottom: 56.25%; /* 16:9 Aspect Ratio */
+            height: 0;
+            overflow: hidden;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .video-container iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Code block styling */
+        .code-block-container {
+            background: #090d16;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            overflow: hidden;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            margin-top: 4px;
+        }
+
+        .code-header {
+            background: rgba(255, 255, 255, 0.02);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 6px 12px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .code-lang-label {
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-secondary);
+        }
+
+        .copy-code-btn {
+            background: rgba(6, 182, 212, 0.08);
+            border: 1px solid rgba(6, 182, 212, 0.2);
+            color: #06b6d4;
+            padding: 4px 10px;
+            font-size: 10px;
+            font-weight: 700;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+            outline: none;
+        }
+
+        .copy-code-btn:active {
+            transform: scale(0.95);
+        }
+
+        .copy-code-btn.copied {
+            background: rgba(16, 185, 129, 0.08);
+            border-color: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+
+        .code-body {
+            padding: 10px 12px;
+            margin: 0;
+            overflow-x: auto;
+            max-height: 220px;
+            text-align: left;
+        }
+
+        .code-body pre {
+            margin: 0;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 11px;
+            line-height: 1.4;
+            color: #cbd5e1;
+            white-space: pre;
+        }
+
+        .search-link-btn {
+            align-self: flex-start;
+            display: inline-flex;
+            align-items: center;
+            font-size: 11px;
+            font-weight: 600;
+            color: #06b6d4;
+            text-decoration: none;
+            border: 1px solid rgba(6, 182, 212, 0.25);
+            padding: 5px 10px;
+            border-radius: 8px;
+            background: rgba(6, 182, 212, 0.04);
+            transition: all 0.2s ease;
+            margin-top: 2px;
+        }
+
+        .search-link-btn:hover {
+            background: rgba(6, 182, 212, 0.1);
+            border-color: rgba(6, 182, 212, 0.45);
+        }
+
+        /* Mobile specific responsive styling overrides */
+        @media (max-width: 480px) {
+            body {
+                padding: 8px;
+                align-items: flex-start;
+            }
+            .container {
+                max-width: 100%;
+                gap: 12px;
+            }
+            .card {
+                padding: 16px;
+                border-radius: 20px;
+                width: 100%;
+            }
+            .display-area {
+                height: 380px; /* Taller display area on mobile devices */
+            }
+            .message {
+                max-width: 95%;
+            }
+            .search-result-card {
+                max-width: 100%;
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card">
+        <!-- Header -->
+        <div class="header" style="justify-content: space-between;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <div class="status-container">
+                    <div id="statusDot" class="status-dot"></div>
+                </div>
+                <span id="statusText" class="status-text">OFFLINE</span>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button id="btnOpenMtpBrowser" style="background: rgba(6, 182, 212, 0.15); border: 1px solid rgba(6, 182, 212, 0.35); color: #22d3ee; border-radius: 8px; padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px;">📱 USB Storage</button>
+                <button id="btnOpenWifiBrowser" style="background: rgba(59, 130, 246, 0.15); border: 1px solid rgba(59, 130, 246, 0.35); color: #60a5fa; border-radius: 8px; padding: 5px 12px; font-size: 11px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 6px;">🌐 Wi-Fi Storage</button>
+            </div>
+        </div>
+
+        <!-- Display Area -->
+        <div id="displayArea" class="display-area">
+            <div class="message system">
+                Welcome! Say the wake word 'Jarvis' to activate the assistant.
+                <span class="message-time">System</span>
+            </div>
+        </div>
+
+        <!-- Live Draft Bubble -->
+        <div class="draft-container">
+            <div id="draftIndicator" class="draft-indicator"></div>
+            <span id="draftText" class="draft-text">Listening for speech...</span>
+        </div>
+    </div>
+    
+    <div class="footer">
+        Jarvis Speech Assistant • Mobile Friendly Dashboard
+    </div>
+</div>
+
+<!-- MTP USB Storage Browser Modal -->
+<div id="mtpModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); backdrop-filter:blur(8px); z-index:9999; justify-content:center; align-items:center; padding:16px;">
+  <div style="background:#0f172a; border:1px solid #334155; border-radius:18px; width:100%; max-width:680px; max-height:85vh; display:flex; flex-direction:column; padding:20px; gap:14px; box-shadow:0 25px 50px rgba(0,0,0,0.6);">
+    <!-- Modal Header -->
+    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #1e293b; padding-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="modalHeaderIcon" style="font-size:20px;">📱</span>
+        <div>
+          <div id="modalHeaderTitle" style="font-size:15px; font-weight:700; color:#38bdf8;">Redmi 13C 5G - Storage Browser</div>
+          <div id="modalHeaderSubTitle" style="font-size:11px; color:#94a3b8;">USB MTP File Sharing (Internal Storage & SD Card)</div>
+        </div>
+      </div>
+      <button id="btnCloseMtpModal" style="background:#1e293b; border:1px solid #334155; color:#94a3b8; border-radius:8px; width:30px; height:30px; font-size:14px; cursor:pointer;">✕</button>
+    </div>
+    <!-- Storage & Path Nav -->
+    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <select id="mtpStorageSelect" style="background:#1e293b; border:1px solid #334155; color:#f8fafc; border-radius:6px; padding:6px 10px; font-size:12px; font-weight:600;"></select>
+      <button id="btnMtpUp" style="background:#334155; border:1px solid #475569; color:#f8fafc; border-radius:6px; padding:6px 12px; font-size:12px; cursor:pointer;">▲ Up</button>
+      <input id="mtpCurrentPath" type="text" readonly style="flex:1; min-width:180px; background:#1e293b; border:1px solid #334155; color:#cbd5e1; border-radius:6px; padding:6px 10px; font-size:12px;" value="Internal shared storage (Root)">
+      <button id="btnMtpRefresh" style="background:#334155; border:1px solid #475569; color:#f8fafc; border-radius:6px; padding:6px 12px; font-size:12px; cursor:pointer;">🔄</button>
+    </div>
+    <!-- File/Folder List -->
+    <div id="mtpItemList" style="flex:1; overflow-y:auto; max-height:420px; background:#1e293b; border:1px solid #334155; border-radius:10px; padding:8px; display:flex; flex-direction:column; gap:4px;">
+      <div style="color:#94a3b8; font-size:13px; text-align:center; padding:20px;">Click 'USB Storage' to explore files</div>
+    </div>
+    <!-- Footer -->
+    <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#94a3b8;">
+      <span id="mtpStatusText">Ready</span>
+      <button id="btnCloseMtpModalBottom" style="background:#334155; border:none; color:#f8fafc; border-radius:6px; padding:6px 16px; cursor:pointer;">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const displayArea = document.getElementById('displayArea');
+    const draftIndicator = document.getElementById('draftIndicator');
+    const draftText = document.getElementById('draftText');
+
+    // Map SSE Status to HSL variables
+    const statusColors = {
+        offline: '#64748b',
+        idle: '#64748b',
+        listening: '#06b6d4',
+        thinking: '#f59e0b',
+        processing: '#f59e0b',
+        speaking: '#10b981',
+        paused: '#f43f5e',
+        muted: '#f43f5e'
+    };
+
+    function updateStatus(status) {
+        const cleanStatus = status.toLowerCase();
+        const color = statusColors[cleanStatus] || statusColors.idle;
+        
+        document.documentElement.style.setProperty('--theme-glow', color);
+        statusText.textContent = status;
+        statusText.style.color = color;
+
+        // Auto-clear draft text if status transitions away from listening
+        if (cleanStatus !== 'listening') {
+            draftIndicator.style.display = 'none';
+            draftText.textContent = 'Awaiting activation...';
+        } else {
+            draftIndicator.style.display = 'inline-block';
+            draftText.textContent = 'Listening...';
+        }
+    }
+
+    function appendMessage(sender, text) {
+        const msgDiv = document.createElement('div');
+        msgDiv.className = `message ${sender}`;
+        
+        const textSpan = document.createElement('span');
+        textSpan.textContent = text;
+        msgDiv.appendChild(textSpan);
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'message-time';
+        const now = new Date();
+        timeSpan.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        msgDiv.appendChild(timeSpan);
+
+        displayArea.appendChild(msgDiv);
+        displayArea.scrollTop = displayArea.scrollHeight;
+    }
+
+    function updateDraft(text) {
+        if (text && text.trim()) {
+            draftIndicator.style.display = 'inline-block';
+            draftText.textContent = `Hearing: "${text}"`;
+        } else {
+            draftIndicator.style.display = 'inline-block';
+            draftText.textContent = 'Listening...';
+        }
+    }
+
+    function appendSearchResult(data) {
+        const cardDiv = document.createElement('div');
+        cardDiv.className = 'search-result-card';
+        
+        // 1. Title
+        const titleDiv = document.createElement('div');
+        titleDiv.className = 'search-card-title';
+        titleDiv.textContent = data.title || 'Search Result';
+        cardDiv.appendChild(titleDiv);
+        
+        // 2. Summary
+        const descDiv = document.createElement('div');
+        descDiv.className = 'search-card-desc';
+        descDiv.textContent = data.summary || '';
+        cardDiv.appendChild(descDiv);
+        
+        // 3. Image (if present)
+        if (data.image_url) {
+            const img = document.createElement('img');
+            img.className = 'search-card-img';
+            img.src = data.image_url;
+            img.alt = data.title;
+            cardDiv.appendChild(img);
+        }
+        
+        // 4. Code Block Container (if present)
+        if (data.code) {
+            const codeContainer = document.createElement('div');
+            codeContainer.className = 'code-block-container';
+            
+            const codeHeader = document.createElement('div');
+            codeHeader.className = 'code-header';
+            
+            const langLabel = document.createElement('span');
+            langLabel.className = 'code-lang-label';
+            langLabel.textContent = data.code_lang || 'code';
+            codeHeader.appendChild(langLabel);
+            
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'copy-code-btn';
+            copyBtn.textContent = 'Copy Code';
+            copyBtn.onclick = () => {
+                navigator.clipboard.writeText(data.code).then(() => {
+                    copyBtn.textContent = '✓ Copied!';
+                    copyBtn.classList.add('copied');
+                    setTimeout(() => {
+                        copyBtn.textContent = 'Copy Code';
+                        copyBtn.classList.remove('copied');
+                    }, 2000);
+                }).catch(err => {
+                    console.error('Failed to copy code: ', err);
+                });
+            };
+            codeHeader.appendChild(copyBtn);
+            codeContainer.appendChild(codeHeader);
+            
+            const codeBody = document.createElement('pre');
+            codeBody.className = 'code-body';
+            const codeTag = document.createElement('code');
+            codeTag.textContent = data.code;
+            codeBody.appendChild(codeTag);
+            codeContainer.appendChild(codeBody);
+            
+            cardDiv.appendChild(codeContainer);
+        }
+        
+        // 5. Video (if present)
+        if (data.video_url) {
+            const videoContainer = document.createElement('div');
+            videoContainer.className = 'video-container';
+            
+            const iframe = document.createElement('iframe');
+            iframe.src = data.video_url;
+            iframe.setAttribute('frameborder', '0');
+            iframe.setAttribute('allowfullscreen', 'true');
+            iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture');
+            
+            videoContainer.appendChild(iframe);
+            cardDiv.appendChild(videoContainer);
+        }
+        
+        // 6. Source Link (if present)
+        if (data.source_url) {
+            const link = document.createElement('a');
+            link.className = 'search-link-btn';
+            link.href = data.source_url;
+            link.target = '_blank';
+            link.textContent = 'Read Wikipedia Article';
+            cardDiv.appendChild(link);
+        }
+        
+        // 7. Time
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'message-time';
+        const now = new Date();
+        timeSpan.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        cardDiv.appendChild(timeSpan);
+        
+        displayArea.appendChild(cardDiv);
+        displayArea.scrollTop = displayArea.scrollHeight;
+    }
+
+    // Connect to Server-Sent Events (SSE) stream
+    function connectSSE() {
+        const sseUrl = `${window.location.origin}/events`;
+        console.log(`Connecting to SSE stream at ${sseUrl}...`);
+        
+        const eventSource = new EventSource(sseUrl);
+
+        eventSource.onopen = () => {
+            console.log('SSE connection successfully opened.');
+            updateStatus('listening');
+        };
+
+        eventSource.onmessage = (event) => {
+            try {
+                const payload = JSON.parse(event.data);
+                const { type, data } = payload;
+                
+                if (type === 'status') {
+                    updateStatus(data.status);
+                } else if (type === 'draft') {
+                    updateDraft(data.text);
+                } else if (type === 'text') {
+                    if (data.category === 'user') {
+                        appendMessage('user', data.text);
+                    } else {
+                        appendMessage('system', data.text);
+                    }
+                } else if (type === 'search_result') {
+                    appendSearchResult(data);
+                }
+            } catch (err) {
+                console.error('Failed to parse SSE payload:', err);
+            }
+        };
+
+        eventSource.onerror = (err) => {
+            console.error('SSE connection error. Retrying in 3 seconds...', err);
+            updateStatus('offline');
+            eventSource.close();
+            setTimeout(connectSSE, 3000);
+        };
+    }
+
+    // Storage & File Browser Logic (Supports both USB MTP and Wi-Fi)
+    const mtpModal = document.getElementById('mtpModal');
+    const btnOpenMtpBrowser = document.getElementById('btnOpenMtpBrowser');
+    const btnOpenWifiBrowser = document.getElementById('btnOpenWifiBrowser');
+    const btnCloseMtpModal = document.getElementById('btnCloseMtpModal');
+    const btnCloseMtpModalBottom = document.getElementById('btnCloseMtpModalBottom');
+    const mtpStorageSelect = document.getElementById('mtpStorageSelect');
+    const mtpCurrentPath = document.getElementById('mtpCurrentPath');
+    const mtpItemList = document.getElementById('mtpItemList');
+    const mtpStatusText = document.getElementById('mtpStatusText');
+    const btnMtpUp = document.getElementById('btnMtpUp');
+    const btnMtpRefresh = document.getElementById('btnMtpRefresh');
+    const modalHeaderIcon = document.getElementById('modalHeaderIcon');
+    const modalHeaderTitle = document.getElementById('modalHeaderTitle');
+    const modalHeaderSubTitle = document.getElementById('modalHeaderSubTitle');
+
+    let browserMode = 'usb'; // 'usb' or 'wifi'
+    let currentMtpDevice = 'Redmi 13C 5G';
+    let currentMtpStorage = 'Internal shared storage';
+    let currentMtpFolder = '';
+    let mtpHistory = [];
+
+    btnOpenMtpBrowser.addEventListener('click', () => {
+        browserMode = 'usb';
+        modalHeaderIcon.textContent = '📱';
+        modalHeaderTitle.textContent = 'Redmi 13C 5G - Storage Browser';
+        modalHeaderSubTitle.textContent = 'USB MTP File Sharing (Internal Storage & SD Card)';
+        mtpModal.style.display = 'flex';
+        loadMtpStorages();
+    });
+
+    btnOpenWifiBrowser.addEventListener('click', () => {
+        browserMode = 'wifi';
+        modalHeaderIcon.textContent = '🌐';
+        modalHeaderTitle.textContent = 'Wi-Fi Storage & File Explorer';
+        modalHeaderSubTitle.textContent = 'Local Wi-Fi Network File Sharing (Internal Storage & Drives)';
+        mtpModal.style.display = 'flex';
+        loadWifiStorages();
+    });
+
+    [btnCloseMtpModal, btnCloseMtpModalBottom].forEach(b => b.addEventListener('click', () => {
+        mtpModal.style.display = 'none';
+    }));
+
+    async function loadMtpStorages() {
+        mtpStatusText.textContent = 'Loading storage devices...';
+        try {
+            const res = await fetch(`/api/mtp/storages?device=${encodeURIComponent(currentMtpDevice)}`);
+            const storages = await res.json();
+            mtpStorageSelect.innerHTML = '';
+            if (!storages || storages.length === 0) {
+                mtpStatusText.textContent = 'No storage accessible (phone locked or in charging mode).';
+                mtpItemList.innerHTML = '<div style="color:#f87171; text-align:center; padding:20px;">Phone locked or in charging mode. Please unlock your phone to view files.</div>';
+                return;
+            }
+            storages.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.name;
+                opt.textContent = (s.is_sd ? '💾 SD Card (' : '📱 Internal Storage (') + s.name + ')';
+                mtpStorageSelect.appendChild(opt);
+            });
+            currentMtpStorage = storages[0].name;
+            currentMtpFolder = '';
+            mtpHistory = [];
+            loadMtpFolder('');
+        } catch (e) {
+            mtpStatusText.textContent = 'Error loading storages: ' + e;
+        }
+    }
+
+    async function loadWifiStorages() {
+        mtpStatusText.textContent = 'Loading Wi-Fi storages...';
+        try {
+            const res = await fetch('/api/wifi/storages');
+            const storages = await res.json();
+            mtpStorageSelect.innerHTML = '';
+            if (!storages || storages.length === 0) {
+                mtpStatusText.textContent = 'No storages found.';
+                return;
+            }
+            storages.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.textContent = s.name;
+                mtpStorageSelect.appendChild(opt);
+            });
+            currentMtpStorage = storages[0].id;
+            currentMtpFolder = '';
+            mtpHistory = [];
+            loadMtpFolder('');
+        } catch (e) {
+            mtpStatusText.textContent = 'Error loading Wi-Fi storages: ' + e;
+        }
+    }
+
+    mtpStorageSelect.addEventListener('change', () => {
+        currentMtpStorage = mtpStorageSelect.value;
+        currentMtpFolder = '';
+        mtpHistory = [];
+        loadMtpFolder('');
+    });
+
+    async function loadMtpFolder(folder) {
+        currentMtpFolder = folder;
+        mtpCurrentPath.value = currentMtpStorage + (folder ? ' / ' + folder.replace(/\\/g, ' / ') : ' (Root)');
+        mtpStatusText.textContent = `Loading ${mtpCurrentPath.value}...`;
+        mtpItemList.innerHTML = '<div style="color:#94a3b8; text-align:center; padding:20px;">Loading contents...</div>';
+
+        try {
+            const url = browserMode === 'wifi'
+                ? `/api/wifi/files?storage=${encodeURIComponent(currentMtpStorage)}&folder=${encodeURIComponent(folder)}`
+                : `/api/mtp/files?device=${encodeURIComponent(currentMtpDevice)}&storage=${encodeURIComponent(currentMtpStorage)}&folder=${encodeURIComponent(folder)}`;
+            const res = await fetch(url);
+            const items = await res.json();
+            mtpItemList.innerHTML = '';
+            if (!items || items.length === 0) {
+                mtpItemList.innerHTML = '<div style="color:#94a3b8; text-align:center; padding:20px;">Folder is empty</div>';
+                mtpStatusText.textContent = '0 items';
+                return;
+            }
+
+            const folders = items.filter(i => i.is_folder);
+            const files = items.filter(i => !i.is_folder);
+            mtpStatusText.textContent = `${folders.length} folders, ${files.length} files`;
+
+            items.forEach(it => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:rgba(255,255,255,0.03); border-radius:6px; cursor:pointer; font-size:13px; transition:background 0.2s;';
+                row.onmouseover = () => row.style.background = 'rgba(255,255,255,0.08)';
+                row.onmouseout = () => row.style.background = 'rgba(255,255,255,0.03)';
+
+                const left = document.createElement('div');
+                left.style.cssText = 'display:flex; align-items:center; gap:8px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;';
+                const icon = document.createElement('span');
+                icon.textContent = it.is_folder ? '📁' : '📄';
+                const name = document.createElement('span');
+                name.textContent = it.name;
+                name.style.color = it.is_folder ? '#38bdf8' : '#e2e8f0';
+                name.style.fontWeight = it.is_folder ? '600' : '400';
+                left.appendChild(icon);
+                left.appendChild(name);
+
+                const right = document.createElement('span');
+                right.textContent = it.is_folder ? 'Folder' : (it.size_str || '');
+                right.style.cssText = 'color:#94a3b8; font-size:11px; flex-shrink:0; margin-left:12px;';
+
+                row.appendChild(left);
+                row.appendChild(right);
+
+                if (it.is_folder) {
+                    row.addEventListener('click', () => {
+                        mtpHistory.push(currentMtpFolder);
+                        const next = currentMtpFolder ? `${currentMtpFolder}\\${it.name}` : it.name;
+                        loadMtpFolder(next);
+                    });
+                }
+                mtpItemList.appendChild(row);
+            });
+        } catch (e) {
+            mtpStatusText.textContent = 'Error loading folder: ' + e;
+        }
+    }
+
+    btnMtpUp.addEventListener('click', () => {
+        if (!currentMtpFolder) return;
+        const parts = currentMtpFolder.split('\\');
+        parts.pop();
+        const parent = parts.join('\\');
+        mtpHistory.push(currentMtpFolder);
+        loadMtpFolder(parent);
+    });
+
+    btnMtpRefresh.addEventListener('click', () => {
+        loadMtpFolder(currentMtpFolder);
+    });
+
+    // Initialize connection
+    connectSSE();
+</script>
+</body>
+</html>
