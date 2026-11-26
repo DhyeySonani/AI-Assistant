@@ -1177,6 +1177,79 @@ def test_autostart_sleeplock_hotkey_and_dist_folders():
     print("OK")
 
 
+def test_pyinstaller_and_chaquopy_packaging():
+    """Verify PyInstaller spec/frozen config and Chaquopy Android APK Python bridge."""
+    print("[Test 13] PyInstaller frozen config & Chaquopy Android APK integration...", end=" ", flush=True)
+    import ast
+    import importlib
+
+    root_dir = Path(__file__).resolve().parent.parent
+    spec_path = root_dir / "packaging" / "JarvisAssistant.spec"
+    assert spec_path.exists(), f"Missing PyInstaller spec: {spec_path}"
+    ast.parse(spec_path.read_text(encoding="utf-8"))
+
+    # Verify build scripts and Chaquopy Gradle DSL exist cleanly
+    assert (root_dir / "windows" / "build_standalone.bat").exists()
+    root_gradle = (root_dir / "android" / "build.gradle.kts").read_text(encoding="utf-8")
+    app_gradle = (root_dir / "android" / "app" / "build.gradle.kts").read_text(encoding="utf-8")
+    svc_kt = (root_dir / "android" / "app" / "src" / "main" / "java" / "com" / "jarvis" / "assistant" / "AssistantForegroundService.kt").read_text(encoding="utf-8")
+    assert 'id("com.chaquo.python") version "16.0.0"' in root_gradle
+    assert 'chaquopy {' in app_gradle and '../../src' in app_gradle
+    assert 'AndroidPlatform(this)' in svc_kt and 'py.getModule("android_entry")' in svc_kt
+
+    # Test PyInstaller sys.frozen + sys._MEIPASS resolution in src/config.py
+    import config as cfg_mod
+    with tempfile.TemporaryDirectory() as tmp_frozen:
+        fake_meipass = Path(tmp_frozen) / "bundle_meipass"
+        fake_meipass.mkdir()
+        fake_exe = Path(tmp_frozen) / "dist_dir" / "JarvisAssistantEngine.exe"
+        fake_exe.parent.mkdir()
+        fake_exe.write_bytes(b"MZ")
+        with patch.object(sys, "frozen", True, create=True), \
+             patch.object(sys, "_MEIPASS", str(fake_meipass), create=True), \
+             patch.object(sys, "executable", str(fake_exe)):
+            importlib.reload(cfg_mod)
+            assert cfg_mod.ROOT == fake_meipass
+            assert cfg_mod.DATA_DIR == fake_exe.parent
+            assert cfg_mod.VOICES_DIR == fake_meipass / "voices"
+            assert cfg_mod.DATABASE_PATH == fake_exe.parent / "assistant.db"
+    # Restore unfrozen config state cleanly
+    importlib.reload(cfg_mod)
+
+    # Test Chaquopy Android Python entrypoint start & restart lifecycle cleanly
+    android_py = root_dir / "android" / "app" / "src" / "main" / "python"
+    sys.path.insert(0, str(android_py))
+    try:
+        import android_entry
+        import database as db_mod
+        import web_ui as web_mod
+        import file_transfer as ft_mod
+        import file_transfer.discovery as disc_mod
+
+        with tempfile.TemporaryDirectory() as tmp_android, \
+             patch.object(db_mod, "init_db") as mock_db, \
+             patch.object(web_mod, "start_web_server") as mock_web, \
+             patch.object(ft_mod, "start_file_server") as mock_ft_start, \
+             patch.object(ft_mod, "stop_file_server") as mock_ft_stop, \
+             patch.object(disc_mod, "start_discovery_service") as mock_disc_start, \
+             patch.object(disc_mod, "stop_discovery_service") as mock_disc_stop:
+            assert android_entry.start_services(tmp_android) == "started"
+            assert android_entry.start_services(tmp_android) == "already_running"
+            mock_db.assert_called_once()
+            mock_web.assert_called_once_with(port=8000)
+            mock_ft_start.assert_called_once()
+            mock_disc_start.assert_called_once()
+
+            assert android_entry.restart_services(tmp_android) == "started"
+            mock_ft_stop.assert_called_once()
+            mock_disc_stop.assert_called_once()
+    finally:
+        if str(android_py) in sys.path:
+            sys.path.remove(str(android_py))
+
+    print("OK")
+
+
 if __name__ == "__main__":
     test_discovery_rejects_stale_and_random_mac()
     test_powershell_scripts_parse_cleanly()
@@ -1190,4 +1263,5 @@ if __name__ == "__main__":
     test_bt_direct_save_stop_and_audio_prep()
     test_cross_platform_profiles_and_fallbacks()
     test_autostart_sleeplock_hotkey_and_dist_folders()
+    test_pyinstaller_and_chaquopy_packaging()
     print("\nALL_TRANSFERS_AND_GUI_TESTS_PASSED")

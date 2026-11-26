@@ -84,6 +84,11 @@ int main(int argc, char **argv) {
         pid_t pid = fork();
         if (pid == 0) {
             setpgid(0, 0);
+            if (access("./JarvisAssistantEngine/JarvisAssistantEngine", X_OK) == 0) {
+                execl("./JarvisAssistantEngine/JarvisAssistantEngine", "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
+            } else if (access("./JarvisAssistantEngine", X_OK) == 0) {
+                execl("./JarvisAssistantEngine", "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
+            }
             execlp("python3", "python3", "interactive_speech_assistant.py", (argc > 1 ? argv[1] : ""), (char *)NULL);
             execlp("python3", "python3", "interactive_speech_assistant.py", (char *)NULL);
             _exit(127);

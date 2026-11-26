@@ -2,25 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Jarvis Assistant</string>
-  <key>CFBundleIdentifier</key><string>com.jarvis.assistant.ios</string>
-  <key>CFBundleShortVersionString</key><string>1.0.0</string>
-  <key>CFBundleURLTypes</key>
-  <array>
-    <dict>
-      <key>CFBundleURLName</key><string>com.jarvis.assistant.restart</string>
-      <key>CFBundleURLSchemes</key><array><string>jarvis</string></array>
-    </dict>
-  </array>
-  <key>UIBackgroundModes</key>
-  <array>
-    <string>audio</string>
-    <string>fetch</string>
-    <string>processing</string>
-    <string>bluetooth-central</string>
-  </array>
-  <key>NSMicrophoneUsageDescription</key><string>Jarvis Assistant listens for commands and transfers.</string>
-  <key>NSBluetoothAlwaysUsageDescription</key><string>Jarvis Assistant discovers nearby local devices.</string>
-  <key>NSLocalNetworkUsageDescription</key><string>Jarvis Assistant communicates with local Wi-Fi peers and hosts its Web UI.</string>
+	<key>ArchiveVersion</key>
+	<integer>2</integer>
+	<key>CreationDate</key>
+	<date>2026-11-26T13:26:26Z</date>
+	<key>Name</key>
+	<string>JarvisAssistantIOS</string>
+	<key>SchemeName</key>
+	<string>JarvisAssistantIOS</string>
 </dict>
 </plist>

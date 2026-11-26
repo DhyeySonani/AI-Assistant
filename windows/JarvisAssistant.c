@@ -29,6 +29,8 @@ static DWORD  g_lastRestartTick = 0;
 static WCHAR  g_rootDir[MAX_PATH] = {0};
 static WCHAR  g_pyExe[MAX_PATH]   = {0};
 static WCHAR  g_entryPy[MAX_PATH] = {0};
+static WCHAR  g_standaloneExe[MAX_PATH] = {0};
+static BOOL   g_useStandalone = FALSE;
 
 static void SetSystemAwake(BOOL awake) {
     EXECUTION_STATE flags = awake
@@ -50,7 +52,23 @@ static void ResolveProjectPaths(void) {
     WCHAR *lastSlash = wcsrchr(exePath, L'\\');
     if (lastSlash) *lastSlash = L'\0';
 
-    /* Check <exeDir>\interactive_speech_assistant.py first, else parent directory <exeDir>\.. */
+    /* 1. Prefer PyInstaller standalone executable (zero Python installation required!) */
+    const WCHAR *standaloneCandidates[] = {
+        L"%ls\\JarvisAssistantEngine\\JarvisAssistantEngine.exe",
+        L"%ls\\JarvisAssistantEngine.exe",
+        L"%ls\\dist\\JarvisAssistantEngine\\JarvisAssistantEngine.exe",
+        NULL
+    };
+    for (int i = 0; standaloneCandidates[i] != NULL; ++i) {
+        _snwprintf(g_standaloneExe, MAX_PATH - 1, standaloneCandidates[i], exePath);
+        if (FileExistsW(g_standaloneExe)) {
+            wcsncpy(g_rootDir, exePath, MAX_PATH - 1);
+            g_useStandalone = TRUE;
+            return;
+        }
+    }
+
+    /* 2. Source fallback: check <exeDir>\interactive_speech_assistant.py or parent directory <exeDir>\.. */
     _snwprintf(g_entryPy, MAX_PATH - 1, L"%ls\\interactive_speech_assistant.py", exePath);
     if (FileExistsW(g_entryPy)) {
         wcsncpy(g_rootDir, exePath, MAX_PATH - 1);
@@ -59,6 +77,11 @@ static void ResolveProjectPaths(void) {
         WCHAR *pSlash = wcsrchr(g_rootDir, L'\\');
         if (pSlash) *pSlash = L'\0';
         _snwprintf(g_entryPy, MAX_PATH - 1, L"%ls\\interactive_speech_assistant.py", g_rootDir);
+        _snwprintf(g_standaloneExe, MAX_PATH - 1, L"%ls\\dist\\JarvisAssistantEngine\\JarvisAssistantEngine.exe", g_rootDir);
+        if (FileExistsW(g_standaloneExe)) {
+            g_useStandalone = TRUE;
+            return;
+        }
     }
 
     /* Resolve pythonw.exe / python.exe cleanly */
@@ -118,7 +141,11 @@ static BOOL StartAssistantChild(void) {
     SetSystemAwake(TRUE);
 
     WCHAR cmdLine[MAX_PATH * 3] = {0};
-    _snwprintf(cmdLine, (MAX_PATH * 3) - 1, L"\"%ls\" \"%ls\"", g_pyExe, g_entryPy);
+    if (g_useStandalone) {
+        _snwprintf(cmdLine, (MAX_PATH * 3) - 1, L"\"%ls\"", g_standaloneExe);
+    } else {
+        _snwprintf(cmdLine, (MAX_PATH * 3) - 1, L"\"%ls\" \"%ls\"", g_pyExe, g_entryPy);
+    }
 
     STARTUPINFOW si;
     PROCESS_INFORMATION pi;
@@ -210,8 +237,8 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     }
 
     ResolveProjectPaths();
-    if (!FileExistsW(g_entryPy)) {
-        MessageBoxW(NULL, L"Could not locate interactive_speech_assistant.py.", L"Jarvis Assistant", MB_ICONERROR | MB_OK);
+    if (!g_useStandalone && !FileExistsW(g_entryPy)) {
+        MessageBoxW(NULL, L"Could not locate JarvisAssistantEngine.exe or interactive_speech_assistant.py.", L"Jarvis Assistant", MB_ICONERROR | MB_OK);
         if (hMutex) CloseHandle(hMutex);
         return 1;
     }

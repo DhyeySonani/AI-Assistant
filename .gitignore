@@ -10,6 +10,10 @@ __pycache__/
 *.db
 web_ui_url.txt
 
+# PyInstaller standalone build folders
+dist/
+build/
+
 # Mobile/macOS build outputs
 android/JarvisAssistant.apk
 android/app/build/

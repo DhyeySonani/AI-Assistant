@@ -1,4 +1,4 @@
-name: Build Cross-Platform Executables
+name: Build Standalone Cross-Platform Executables
 
 on:
   push:
@@ -10,35 +10,85 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build Windows .exe
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python deps & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Download models & voices for standalone bundle
+        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb
+      - name: Build standalone PyInstaller engine + native launcher
         shell: cmd
         run: |
+          python -m PyInstaller --noconfirm packaging\JarvisAssistant.spec
           cd windows
           gcc -O2 -mwindows -municode -static -Wall -Wextra JarvisAssistant.c -o JarvisAssistant.exe -luser32 -lkernel32 -lshell32
+          cd ..
+          copy /Y windows\JarvisAssistant.exe dist\JarvisAssistantEngine\JarvisAssistant.exe
       - uses: actions/upload-artifact@v4
         with:
-          name: windows-exe
-          path: windows/JarvisAssistant.exe
+          name: windows-standalone-exe
+          path: dist/JarvisAssistantEngine
 
   build-linux-chromeos:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install X11 dev headers
-        run: sudo apt-get update && sudo apt-get install -y gcc libx11-dev
-      - name: Build Linux / ChromeOS binary
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install system libs & Python deps
         run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc libx11-dev libportaudio2 portaudio19-dev
+          python -m pip install --upgrade pip
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Download models & voices for standalone bundle
+        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb --skip-piper-cli
+      - name: Build standalone PyInstaller bundle + Linux X11 supervisor
+        run: |
+          python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec
           chmod +x linux/build_linux.sh
           ./linux/build_linux.sh
+          cp -f linux/jarvis-assistant dist/JarvisAssistantEngine/jarvis-assistant
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-chromeos-bin
-          path: linux/jarvis-assistant
+          name: linux-chromeos-standalone
+          path: dist/JarvisAssistantEngine
+
+  build-macos-dmg:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Python deps & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+      - name: Download models & voices for standalone bundle
+        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb --skip-piper-cli
+      - name: Build standalone .app & .dmg via PyInstaller
+        run: |
+          python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec
+          chmod +x macos/build_dmg.sh macos/JarvisAssistant.app/Contents/MacOS/JarvisAssistant
+          ./macos/build_dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-standalone-dmg
+          path: macos/JarvisAssistant.dmg
 
   build-android-apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,32 +96,19 @@ jobs:
       - name: Install Android SDK 34 & Build-Tools
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;25.2.9519653"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Build Android .apk
+      - name: Build standalone Chaquopy Android .apk
         run: |
           cd android
           gradle assembleDebug
           cp -f app/build/outputs/apk/debug/*.apk ./JarvisAssistant.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: android-apk
+          name: android-chaquopy-apk
           path: android/JarvisAssistant.apk
-
-  build-macos-dmg:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build macOS .dmg
-        run: |
-          chmod +x macos/build_dmg.sh macos/JarvisAssistant.app/Contents/MacOS/JarvisAssistant
-          ./macos/build_dmg.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-dmg
-          path: macos/JarvisAssistant.dmg
 
   build-ios-archive:
     runs-on: macos-latest

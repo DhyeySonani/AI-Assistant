@@ -1,8 +1,31 @@
 import os
+import sys
 from pathlib import Path
 
-# Directory Paths
-ROOT = Path(__file__).resolve().parent.parent
+# Directory Paths (PyInstaller frozen bundle + Chaquopy + source compatibility)
+if getattr(sys, "frozen", False):
+    ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    _exe_dir = Path(sys.executable).resolve().parent
+    try:
+        _probe = _exe_dir / f".write_test_{os.getpid()}"
+        _probe.write_bytes(b"1")
+        _probe.unlink(missing_ok=True)
+        DATA_DIR = _exe_dir
+    except Exception:
+        DATA_DIR = Path.home() / ".jarvis_assistant"
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+else:
+    _cfg_dir = Path(__file__).resolve().parent
+    # In Chaquopy Android APK, src/ modules live directly under AssetFinder/app/
+    if _cfg_dir.name == "app" and not (_cfg_dir.parent / "interactive_speech_assistant.py").exists():
+        ROOT = _cfg_dir
+        _android_priv = os.environ.get("ANDROID_PRIVATE") or os.environ.get("HOME")
+        DATA_DIR = Path(_android_priv) / ".jarvis_assistant" if _android_priv else Path.home() / ".jarvis_assistant"
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+    else:
+        ROOT = _cfg_dir.parent
+        DATA_DIR = ROOT
+
 VOICES_DIR = ROOT / "voices"
 PIPER_DIR = ROOT / "piper"
 
@@ -543,7 +566,7 @@ PHONETIC_WORDS = {
 }
 
 # SQLite database path
-DATABASE_PATH = ROOT / "assistant.db"
+DATABASE_PATH = DATA_DIR / "assistant.db"
 
 # Notification beep switch
 ENABLE_BEEP = False

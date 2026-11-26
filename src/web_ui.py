@@ -166,9 +166,10 @@ def start_web_server(host: str = "0.0.0.0", port: int = 8000) -> ThreadingHTTPSe
     """Start the web server in a background thread."""
     local_ip = get_local_ip()
     
-    # Save the connection URL to a local file instead of printing to terminal (for security and terminal silence)
+    # Save the connection URL to writable DATA_DIR instead of printing to terminal
     try:
-        url_file = os.path.join(os.path.dirname(__file__), "..", "web_ui_url.txt")
+        from config import DATA_DIR
+        url_file = Path(DATA_DIR) / "web_ui_url.txt"
         with open(url_file, "w", encoding="utf-8") as f:
             f.write(f"Web GUI is accessible at:\n")
             f.write(f"Local: http://localhost:{port}\n")

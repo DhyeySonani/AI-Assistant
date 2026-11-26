@@ -160,6 +160,7 @@ def download_whisper(model_size: str) -> None:
         export=False,
         encoder_file_name="encoder_model_quantized.onnx",
         decoder_file_name="decoder_model_merged_quantized.onnx",
+        decoder_with_past_file_name="decoder_model_merged_quantized.onnx",
         provider="CPUExecutionProvider",
         use_cache=True
     )
@@ -173,6 +174,9 @@ def download_whisper(model_size: str) -> None:
         decoder_name="decoder_model_merged_quantized.onnx"
     )
     processor.save_pretrained(dest_dir)
+    redundant_past = dest_dir / "decoder_with_past_model.onnx"
+    if redundant_past.exists():
+        redundant_past.unlink()
     print(f"Whisper {model_size} Quantized ONNX model saved to local directory: {dest_dir}")
 
 
@@ -185,8 +189,8 @@ def main() -> None:
     )
     parser.add_argument(
         "--whisper-model",
-        default="base",
-        help="Whisper model size to download (default: base)",
+        default="small",
+        help="Whisper model size to download (default: small)",
     )
     parser.add_argument("--skip-argos", action="store_true")
     parser.add_argument("--skip-nllb", action="store_true")

@@ -12,6 +12,9 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import java.util.concurrent.Executors
 
 class AssistantForegroundService : Service() {
 
@@ -22,6 +25,7 @@ class AssistantForegroundService : Service() {
         const val ACTION_RESTART = "com.jarvis.assistant.ACTION_RESTART"
     }
 
+    private val pythonExecutor = Executors.newSingleThreadExecutor()
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -32,21 +36,19 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val isRestart = intent?.action == ACTION_RESTART
         val notif = buildNotification(
-            if (intent?.action == ACTION_RESTART) {
-                "Restarting assistant background engine..."
+            if (isRestart) {
+                "Restarting embedded Chaquopy assistant..."
             } else {
                 "Running in background (display-off active)"
             }
         )
         startForeground(NOTIF_ID, notif)
 
-        if (intent?.action == ACTION_RESTART) {
-            restartBackendBridge()
-        } else {
-            ensureBackendRunning()
+        pythonExecutor.execute {
+            runEmbeddedPython(restart = isRestart)
         }
-        // START_STICKY tells Android OS to restart service automatically if memory reclaimed
         return START_STICKY
     }
 
@@ -73,27 +75,15 @@ class AssistantForegroundService : Service() {
         }
     }
 
-    private fun ensureBackendRunning() {
-        triggerTermuxBridge(restart = false)
-    }
-
-    private fun restartBackendBridge() {
-        releaseLocks()
-        acquireLocks()
-        triggerTermuxBridge(restart = true)
-    }
-
-    private fun triggerTermuxBridge(restart: Boolean) {
+    private fun runEmbeddedPython(restart: Boolean) {
         try {
-            val i = Intent("com.termux.RUN_COMMAND").apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/home/.termux/boot/jarvis-assistant.sh")
-                if (restart) {
-                    putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("--restart"))
-                }
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            if (!Python.isStarted()) {
+                Python.start(AndroidPlatform(this))
             }
-            startService(i)
+            val py = Python.getInstance()
+            val mod = py.getModule("android_entry")
+            val fn = if (restart) "restart_services" else "start_services"
+            mod.callAttr(fn, filesDir.absolutePath)
         } catch (_: Exception) {
         }
     }
@@ -131,6 +121,7 @@ class AssistantForegroundService : Service() {
 
     override fun onDestroy() {
         releaseLocks()
+        pythonExecutor.shutdownNow()
         super.onDestroy()
     }
 
