@@ -26,7 +26,8 @@ android {
 
     packaging {
         jniLibs {
-            pickFirsts += listOf("**/libc++_shared.so")
+            excludes += listOf("lib/x86/**", "lib/armeabi-v7a/**")
+            pickFirsts += listOf("**/libc++_shared.so", "**/libonnxruntime.so")
         }
     }
 

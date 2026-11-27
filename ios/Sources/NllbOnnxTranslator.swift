@@ -46,20 +46,19 @@ public final class NllbOnnxTranslator {
             shape: [Int64],
             type: ONNXTensorElementDataType
         ) throws {
-            self.api = api
             let allocBytes = max(byteCount, 8)
-            self.buffer = UnsafeMutableRawPointer.allocate(byteCount: allocBytes, alignment: 8)
+            let buf = UnsafeMutableRawPointer.allocate(byteCount: allocBytes, alignment: 8)
             if let src = byteData, byteCount > 0 {
-                self.buffer.copyMemory(from: src, byteCount: byteCount)
+                buf.copyMemory(from: src, byteCount: byteCount)
             } else {
-                self.buffer.initializeMemory(as: UInt8.self, repeating: 0, count: allocBytes)
+                buf.initializeMemory(as: UInt8.self, repeating: 0, count: allocBytes)
             }
 
             var valPtr: OpaquePointer?
             let st: OpaquePointer? = shape.withUnsafeBufferPointer { shapeBuf in
                 api.pointee.CreateTensorWithDataAsOrtValue(
                     memInfo,
-                    self.buffer,
+                    buf,
                     byteCount,
                     shapeBuf.baseAddress,
                     shape.count,
@@ -68,15 +67,17 @@ public final class NllbOnnxTranslator {
                 )
             }
             if let st {
-                self.buffer.deallocate()
+                buf.deallocate()
                 let msg = api.pointee.GetErrorMessage(st).map { String(cString: $0) } ?? "CreateTensor failed"
                 api.pointee.ReleaseStatus(st)
                 throw NSError(domain: "NllbOnnx", code: 2, userInfo: [NSLocalizedDescriptionKey: msg])
             }
             guard let unwrapped = valPtr else {
-                self.buffer.deallocate()
+                buf.deallocate()
                 throw NSError(domain: "NllbOnnx", code: 3, userInfo: [NSLocalizedDescriptionKey: "Null OrtValue"])
             }
+            self.api = api
+            self.buffer = buf
             self.value = unwrapped
         }
 
