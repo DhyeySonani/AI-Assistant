@@ -171,13 +171,13 @@ public final class NllbOnnxTranslator {
 
         var encPtr: OpaquePointer?
         try encURL.path.withCString { cPath in
-            checkStatus(ortApi, ortApi.pointee.CreateSession(envPtr, cPath, optsPtr, &encPtr))
+            try checkStatus(ortApi, ortApi.pointee.CreateSession(envPtr, cPath, optsPtr, &encPtr))
         }
         encoderSession = encPtr
 
         var decPtr: OpaquePointer?
         try decURL.path.withCString { cPath in
-            checkStatus(ortApi, ortApi.pointee.CreateSession(envPtr, cPath, optsPtr, &decPtr))
+            try checkStatus(ortApi, ortApi.pointee.CreateSession(envPtr, cPath, optsPtr, &decPtr))
         }
         decoderSession = decPtr
 

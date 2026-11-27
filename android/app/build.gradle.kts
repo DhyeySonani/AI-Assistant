@@ -24,6 +24,12 @@ android {
         noCompress += listOf("onnx", "txt", "json", "bin")
     }
 
+    packaging {
+        jniLibs {
+            pickFirsts += listOf("**/libc++_shared.so")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

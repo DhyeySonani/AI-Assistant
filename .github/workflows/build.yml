@@ -108,7 +108,7 @@ jobs:
       - name: Build standalone Chaquopy Android .apk
         run: |
           cd android
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --stacktrace
           cp -f app/build/outputs/apk/debug/*.apk ./JarvisAssistant.apk
       - uses: actions/upload-artifact@v4
         with:

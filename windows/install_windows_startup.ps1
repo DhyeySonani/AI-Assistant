@@ -10,6 +10,13 @@ if (-not (Test-Path $ExePath)) {
     throw "Missing $ExePath. Run build_exe.bat first."
 }
 
+# 0. Remove Mark-of-the-Web (Zone.Identifier) so Windows does not show Security Warning on startup
+Get-ChildItem -Path $WinDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+$DistDir = Join-Path $RootDir "dist"
+if (Test-Path $DistDir) {
+    Get-ChildItem -Path $DistDir -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+}
+
 # 1. Register Run key so assistant starts immediately at login / start / restart
 $RunKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 New-Item -Path $RunKey -Force | Out-Null

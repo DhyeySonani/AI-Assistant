@@ -162,12 +162,30 @@ def os_allow_transport_data(transport: TransportType, port: int = DEFAULT_P2P_PO
             except Exception:
                 pass
             if is_admin:
-                cmd = (
-                    f'netsh advfirewall firewall show rule name="AIAssistant_P2P_{port}" >nul 2>&1 || '
-                    f'netsh advfirewall firewall add rule name="AIAssistant_P2P_{port}" '
-                    f'dir=in action=allow protocol=TCP localport={port} enable=yes'
+                rule_name = f"AIAssistant_P2P_{port}"
+                show_res = subprocess.run(
+                    ["netsh", "advfirewall", "firewall", "show", "rule", f"name={rule_name}"],
+                    capture_output=True,
+                    timeout=5,
                 )
-                os.system(cmd)
+                if show_res.returncode != 0:
+                    subprocess.run(
+                        [
+                            "netsh",
+                            "advfirewall",
+                            "firewall",
+                            "add",
+                            "rule",
+                            f"name={rule_name}",
+                            "dir=in",
+                            "action=allow",
+                            "protocol=TCP",
+                            f"localport={port}",
+                            "enable=yes",
+                        ],
+                        capture_output=True,
+                        timeout=5,
+                    )
             return True
         elif plat == "linux":
             # For iptables / ufw if available

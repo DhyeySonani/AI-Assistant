@@ -287,6 +287,23 @@ def trigger_clean_restart(assistant=None) -> None:
     return
 
 
+def _unblock_windows_binaries(folder: Path) -> None:
+    """Remove Zone.Identifier Mark-of-the-Web ADS so Windows does not prompt on every startup."""
+    if sys.platform != "win32" or not folder.exists():
+        return
+    try:
+        for p in folder.rglob("*"):
+            if p.is_file() and p.suffix.lower() in {".exe", ".dll", ".pyd", ".ps1", ".bat"}:
+                ads = f"{p}:Zone.Identifier"
+                try:
+                    if os.path.exists(ads):
+                        os.remove(ads)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
 def install_autostart(project_root: Optional[Path] = None) -> tuple[bool, str]:
     """Install boot/login auto-start entry for the current OS."""
     root = Path(project_root or ROOT).resolve()
@@ -295,9 +312,18 @@ def install_autostart(project_root: Optional[Path] = None) -> tuple[bool, str]:
     if prof == "windows":
         try:
             import winreg
-            exe = root / "windows" / "JarvisAssistant.exe"
-            if exe.exists():
+            exe_candidates = [
+                root / "windows" / "JarvisAssistant.exe",
+                Path(sys.executable).parent / "JarvisAssistant.exe",
+                Path(sys.executable).parent.parent / "JarvisAssistant.exe",
+            ]
+            exe = next((c for c in exe_candidates if c.exists()), None)
+            if exe is not None:
+                _unblock_windows_binaries(exe.parent)
                 cmd = f'"{exe}"'
+            elif getattr(sys, "frozen", False):
+                _unblock_windows_binaries(Path(sys.executable).parent)
+                cmd = f'"{sys.executable}"'
             else:
                 pyw = Path(sys.executable).with_name("pythonw.exe")
                 py_bin = str(pyw if pyw.exists() else sys.executable)

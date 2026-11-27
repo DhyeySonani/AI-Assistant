@@ -16,6 +16,15 @@ from __future__ import annotations
 import os
 import sys
 
+# Ensure Windows console popups are suppressed for all child processes before any imports run
+_SRC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "src")
+if os.path.isdir(_SRC_DIR) and _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+try:
+    import platform_utils  # noqa: F401
+except Exception:
+    pass
+
 import time
 import queue
 import threading

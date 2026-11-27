@@ -18,6 +18,36 @@ from typing import Optional
 
 SUPPORTED_OS_PROFILES = ("windows", "macos", "linux", "chromeos", "android", "ios")
 
+_WIN_CONSOLE_PATCHED = False
+
+
+def suppress_windows_console_popups() -> None:
+    """Prevent child subprocesses (cmd/powershell/netsh/adb) from flashing console windows on Windows."""
+    global _WIN_CONSOLE_PATCHED
+    if _WIN_CONSOLE_PATCHED or sys.platform != "win32":
+        return
+    _WIN_CONSOLE_PATCHED = True
+    create_no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    create_new_console = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
+    orig_init = subprocess.Popen.__init__
+
+    def _patched_popen_init(self, *args, **kwargs):
+        flags = kwargs.get("creationflags", 0) or 0
+        if not (flags & create_new_console):
+            kwargs["creationflags"] = flags | create_no_window
+        if kwargs.get("startupinfo") is None and hasattr(subprocess, "STARTUPINFO"):
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= getattr(subprocess, "STARTF_USESHOWWINDOW", 0x00000001)
+            si.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
+            kwargs["startupinfo"] = si
+        return orig_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = _patched_popen_init  # type: ignore[method-assign]
+
+
+if sys.platform == "win32":
+    suppress_windows_console_popups()
+
 
 def is_termux() -> bool:
     """Return True when running inside Android Termux."""
