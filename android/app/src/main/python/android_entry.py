@@ -60,18 +60,36 @@ def start_services(app_files_dir: str = "") -> str:
         if _STARTED:
             return "already_running"
 
-        from database import init_db
-        from web_ui import start_web_server
-        from file_transfer import start_file_server
-        from file_transfer.discovery import start_discovery_service
+        if _ASSISTANT is None:
+            _ASSISTANT = _AndroidAssistantShim()
 
-        init_db()
-        _ASSISTANT = _AndroidAssistantShim()
-        start_web_server(port=8000)
-        start_file_server(_ASSISTANT)
-        start_discovery_service(_ASSISTANT)
+        errors = []
+        try:
+            from database import init_db
+            init_db()
+        except Exception as exc:
+            errors.append(f"db:{exc}")
+
+        try:
+            from web_ui import start_web_server
+            start_web_server(port=8000)
+        except Exception as exc:
+            errors.append(f"web:{exc}")
+
+        try:
+            from file_transfer import start_file_server
+            start_file_server(_ASSISTANT)
+        except Exception as exc:
+            errors.append(f"transfer:{exc}")
+
+        try:
+            from file_transfer.discovery import start_discovery_service
+            start_discovery_service(_ASSISTANT)
+        except Exception as exc:
+            errors.append(f"discovery:{exc}")
+
         _STARTED = True
-        return "started"
+        return "started" if not errors else "started_partial:" + ";".join(errors)
 
 
 def restart_services(app_files_dir: str = "") -> str:
@@ -90,12 +108,28 @@ def restart_services(app_files_dir: str = "") -> str:
     return start_services(app_files_dir)
 
 
+def _normalize_sse_status(raw: str) -> str:
+    low = (raw or "").lower()
+    if any(k in low for k in ("speaking",)):
+        return "speaking"
+    if any(k in low for k in ("thinking", "translating", "processing", "loading")):
+        return "thinking"
+    if any(k in low for k in ("muted", "paused", "missing", "error", "required", "stopped")):
+        return "paused"
+    if any(k in low for k in ("listening", "awake", "ready", "standby")):
+        return "listening"
+    return "idle"
+
+
 def publish_event(category: str, text: str) -> None:
     """Forward offline Kotlin voice/translation events into the local Web UI SSE feed."""
     try:
         from web_ui import broadcast_event
 
-        broadcast_event("text", {"category": category, "text": text})
+        if category == "status":
+            broadcast_event("status", {"status": _normalize_sse_status(text), "detail": text})
+        else:
+            broadcast_event("text", {"category": category, "text": text})
     except Exception:
         pass
 
@@ -126,7 +160,6 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
 
     try:
         from config import LANGUAGE_LABELS, LANGUAGE_NAMES, NLLB_LANGS
-        from commands_translation import parse_translation_query
     except Exception:
         LANGUAGE_LABELS = {"en": "English", "hi": "Hindi", "gu": "Gujarati", "fr": "French", "es": "Spanish"}
         LANGUAGE_NAMES = {
@@ -143,14 +176,20 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
             "fr": "fra_Latn",
             "es": "spa_Latn",
         }
-        parse_translation_query = None
 
     tgt_short = None
     source_text = clean
-    if parse_translation_query is not None:
-        tgt_short, parsed_sentence = parse_translation_query(clean)
-        if parsed_sentence:
-            source_text = parsed_sentence
+    sorted_lang_names = sorted(LANGUAGE_NAMES.keys(), key=len, reverse=True)
+    for prep in ("to ", "into ", "in "):
+        for lang_name in sorted_lang_names:
+            pattern = prep + lang_name
+            if pattern in lower:
+                tgt_short = LANGUAGE_NAMES[lang_name]
+                idx = lower.find(pattern)
+                source_text = (clean[:idx] + " " + clean[idx + len(pattern):]).strip()
+                break
+        if tgt_short:
+            break
 
     if not tgt_short:
         for name, code in sorted(LANGUAGE_NAMES.items(), key=lambda kv: len(kv[0]), reverse=True):
@@ -190,13 +229,32 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
     if app_match:
         return json.dumps({"action": "open_app", "app_query": app_match.group(1).strip()})
 
-    if "status" in lower or "who are you" in lower:
+    if any(k in lower for k in ("time", "what time", "clock")):
+        import datetime
+        now_str = datetime.datetime.now().strftime("%I:%M %p").lstrip("0")
+        return json.dumps({"action": "chat", "reply": f"The current time is {now_str}.", "reply_lang": "en"})
+
+    if any(k in lower for k in ("date", "today", "what day")):
+        import datetime
+        today_str = datetime.datetime.now().strftime("%A, %B %d, %Y")
+        return json.dumps({"action": "chat", "reply": f"Today is {today_str}.", "reply_lang": "en"})
+
+    if lower in {"hi", "hello", "hey", "good morning", "good evening", "good afternoon"}:
+        return json.dumps(
+            {
+                "action": "chat",
+                "reply": "Hello! I am running offline on your device. Ask me the time, open an app, or say 'translate hello to Hindi'.",
+                "reply_lang": "en",
+            }
+        )
+
+    if "status" in lower or "who are you" in lower or "help" in lower:
         return json.dumps({"action": "chat", "reply": get_status_summary(), "reply_lang": "en"})
 
     return json.dumps(
         {
             "action": "chat",
-            "reply": f"You said: {clean}. Say 'translate hello to Hindi' or 'open Wi-Fi'.",
+            "reply": f"Heard: \"{clean}\". Try saying 'translate good morning to Hindi', 'what time is it', or 'open Settings'.",
             "reply_lang": "en",
         }
     )

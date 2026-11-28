@@ -1,5 +1,6 @@
 package com.jarvis.assistant
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,11 +8,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import java.util.concurrent.Executors
@@ -25,6 +29,8 @@ class AssistantForegroundService : Service() {
         const val ACTION_RESTART = "com.jarvis.assistant.ACTION_RESTART"
         const val ACTION_START_VOICE = "com.jarvis.assistant.ACTION_START_VOICE"
         const val ACTION_PROCESS_TEXT = "com.jarvis.assistant.ACTION_PROCESS_TEXT"
+        const val ACTION_TOGGLE_MUTE = "com.jarvis.assistant.ACTION_TOGGLE_MUTE"
+        const val ACTION_WAKE_NOW = "com.jarvis.assistant.ACTION_WAKE_NOW"
         const val EXTRA_TEXT = "extra_text"
     }
 
@@ -45,22 +51,49 @@ class AssistantForegroundService : Service() {
         val isRestart = action == ACTION_RESTART
         val manualText = if (action == ACTION_PROCESS_TEXT) intent.getStringExtra(EXTRA_TEXT) else null
         val notif = buildNotification(
-            if (isRestart) {
-                "Restarting offline AI + Chaquopy..."
-            } else {
-                "Offline Whisper/Piper/NLLB active (display-off ready)"
+            when {
+                isRestart -> "Restarting offline AI + Chaquopy..."
+                action == ACTION_WAKE_NOW -> "Listening for command..."
+                else -> "Offline Whisper/Piper/NLLB active (display-off ready)"
             }
         )
-        startForeground(NOTIF_ID, notif)
+        startForegroundCompat(notif)
 
         pythonExecutor.execute {
             runEmbeddedPython(restart = isRestart)
             ensureVoiceEngineStarted(forceRestart = isRestart || action == ACTION_START_VOICE)
+            when (action) {
+                ACTION_TOGGLE_MUTE -> voiceEngine?.toggleMute()
+                ACTION_WAKE_NOW -> voiceEngine?.wakeNow()
+            }
             if (!manualText.isNullOrBlank()) {
                 voiceEngine?.processManualText(manualText)
             }
         }
         return START_STICKY
+    }
+
+    private fun startForegroundCompat(notif: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val hasMic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED
+            val fgType = if (hasMic) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+            try {
+                startForeground(NOTIF_ID, notif, fgType)
+            } catch (_: SecurityException) {
+                // Fallback to dataSync only so service never crashes before runtime permissions finish
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            }
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
     }
 
     private fun acquireLocks() {
@@ -95,7 +128,12 @@ class AssistantForegroundService : Service() {
             val mod = py.getModule("android_entry")
             val fn = if (restart) "restart_services" else "start_services"
             mod.callAttr(fn, filesDir.absolutePath)
-        } catch (_: Exception) {
+        } catch (t: Throwable) {
+            AssistantStateBus.addCard(
+                "Embedded Runtime Notice",
+                "Background dashboard service notice: ${t.message ?: t.javaClass.simpleName}. Offline native voice remains active.",
+                isUser = false
+            )
         }
     }
 
@@ -111,14 +149,18 @@ class AssistantForegroundService : Service() {
                 try {
                     val mgr = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                     mgr?.notify(NOTIF_ID, buildNotification(status))
-                    Python.getInstance().getModule("android_entry").callAttr("publish_event", "status", status)
-                } catch (_: Exception) {
+                    if (Python.isStarted()) {
+                        Python.getInstance().getModule("android_entry").callAttr("publish_event", "status", status)
+                    }
+                } catch (_: Throwable) {
                 }
             },
             onTranscriptUpdate = { line ->
                 try {
-                    Python.getInstance().getModule("android_entry").callAttr("publish_event", "system", line)
-                } catch (_: Exception) {
+                    if (Python.isStarted()) {
+                        Python.getInstance().getModule("android_entry").callAttr("publish_event", "system", line)
+                    }
+                } catch (_: Throwable) {
                 }
             },
         )
@@ -127,6 +169,22 @@ class AssistantForegroundService : Service() {
     }
 
     private fun buildNotification(text: String): Notification {
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val piOpen = PendingIntent.getActivity(
+            this, 0, openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val wakeIntent = Intent(this, AssistantForegroundService::class.java).apply {
+            action = ACTION_WAKE_NOW
+        }
+        val piWake = PendingIntent.getService(
+            this, 2, wakeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val restartIntent = Intent(this, AssistantForegroundService::class.java).apply {
             action = ACTION_RESTART
         }
@@ -134,11 +192,14 @@ class AssistantForegroundService : Service() {
             this, 1, restartIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("Jarvis Assistant")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(piOpen)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_btn_speak_now, "Listen", piWake)
             .addAction(android.R.drawable.ic_menu_rotate, "Restart", piRestart)
             .build()
     }

@@ -4,12 +4,20 @@ import json
 import queue
 import socket
 import threading
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 # Global client queues for Server-Sent Events
 _clients = []
 _event_history = []
 _clients_lock = threading.Lock()
+_active_web_server = None
+_web_server_lock = threading.Lock()
+
+
+class _ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
 
 class WebUIHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
@@ -162,10 +170,25 @@ def get_local_ip() -> str:
         s.close()
     return ip
 
+def stop_web_server() -> None:
+    """Stop the active web UI server cleanly if running."""
+    global _active_web_server
+    with _web_server_lock:
+        srv = _active_web_server
+        _active_web_server = None
+    if srv is not None:
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except Exception:
+            pass
+
+
 def start_web_server(host: str = "0.0.0.0", port: int = 8000) -> ThreadingHTTPServer:
-    """Start the web server in a background thread."""
+    """Start the web server in a background thread (reusing existing instance if bound)."""
+    global _active_web_server
     local_ip = get_local_ip()
-    
+
     # Save the connection URL to writable DATA_DIR instead of printing to terminal
     try:
         from config import DATA_DIR
@@ -177,7 +200,11 @@ def start_web_server(host: str = "0.0.0.0", port: int = 8000) -> ThreadingHTTPSe
     except Exception:
         pass
 
-    server = ThreadingHTTPServer((host, port), WebUIHandler)
-    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
-    server_thread.start()
-    return server
+    with _web_server_lock:
+        if _active_web_server is not None:
+            return _active_web_server
+        server = _ReusableThreadingHTTPServer((host, port), WebUIHandler)
+        _active_web_server = server
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        return server
