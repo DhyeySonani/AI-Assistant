@@ -123,7 +123,7 @@ struct JarvisAssistantApp: App {
                                     .cornerRadius(8)
                             }
                             Button {
-                                voiceEngine.logLines.removeAll()
+                                voiceEngine.clearLogs()
                             } label: {
                                 Text("✕")
                                     .font(.subheadline.bold())
@@ -282,7 +282,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func configureBackgroundAudioSession() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .defaultToSpeaker, .mixWithOthers])
+        try? session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP, .defaultToSpeaker, .mixWithOthers])
         try? session.setActive(true)
     }
 

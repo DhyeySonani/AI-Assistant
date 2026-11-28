@@ -7,6 +7,12 @@ public final class OfflineVoiceEngine: ObservableObject {
     @Published public private(set) var statusText = "Initializing offline AI models..."
     @Published public private(set) var logLines: [String] = []
 
+    public func clearLogs() {
+        DispatchQueue.main.async {
+            self.logLines.removeAll()
+        }
+    }
+
     private static let sampleRate: Double = 16000.0
     private static let wakePattern = #"^\s*(?:hey|ok|okay|hi|hello)?[\s,]*(?:jarvis|jarvish|jarves|jervis|jarviz)\b[\s,.:;!?-]*"#
 
