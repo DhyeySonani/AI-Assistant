@@ -197,6 +197,8 @@ class AssistantForegroundService : Service() {
             .setContentTitle("Jarvis Assistant")
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(piOpen)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_btn_speak_now, "Listen", piWake)
@@ -207,9 +209,15 @@ class AssistantForegroundService : Service() {
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val mgr = getSystemService(NotificationManager::class.java)
-            mgr?.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Jarvis Background Service", NotificationManager.IMPORTANCE_LOW)
-            )
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "Jarvis Background Service",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                setSound(null, null)
+                enableVibration(false)
+            }
+            mgr?.createNotificationChannel(channel)
         }
     }
 

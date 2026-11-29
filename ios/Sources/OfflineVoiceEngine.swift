@@ -38,7 +38,7 @@ public final class OfflineVoiceEngine: ObservableObject {
         "korean": ("ko", "kor_Hang", "Korean"),
     ]
 
-    private let workerQueue = DispatchQueue(label: "com.jarvis.ios.offlinevoice", qos: .userInitiated)
+    private let workerQueue = DispatchQueue(label: "com.jarvis.ios.offlinevoice", qos: .userInteractive)
     private let translator = NllbOnnxTranslator()
     private let synth = AVSpeechSynthesizer()
 
