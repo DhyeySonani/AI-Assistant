@@ -170,6 +170,9 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         val webBtn = makeHeaderChip("🌐", "#60A5FA") {
             openWebDashboardDialog()
         }
+        val overlayBtn = makeHeaderChip("🪟", "#38BDF8") {
+            toggleSystemFloatingOverlay()
+        }
         val collapseBtn = makeHeaderChip("💬", "#A78BFA") {
             setBubbleCollapsed(true)
         }
@@ -180,6 +183,7 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         headerRow.addView(wakeBtn)
         headerRow.addView(muteButton)
         headerRow.addView(webBtn)
+        headerRow.addView(overlayBtn)
         headerRow.addView(collapseBtn)
         headerRow.addView(clearBtn)
         cardContainer.addView(headerRow)
@@ -390,12 +394,16 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         muteButton.text = if (snapshot.muted) "🔇" else "🎙"
 
         val latestId = snapshot.cards.lastOrNull()?.id ?: -1L
-        if (snapshot.cards.size != lastRenderedCardCount || latestId != lastCardIdRendered) {
+        val promptId = snapshot.credentialPrompt?.id ?: -1L
+        if (snapshot.cards.size != lastRenderedCardCount || latestId != lastCardIdRendered || promptId != lastPromptIdRendered) {
             lastRenderedCardCount = snapshot.cards.size
             lastCardIdRendered = latestId
-            renderCards(snapshot.cards)
+            lastPromptIdRendered = promptId
+            renderCards(snapshot.cards, snapshot.credentialPrompt)
         }
     }
+
+    private var lastPromptIdRendered = -1L
 
     private fun statusColorForMode(mode: String): Int = when (mode.uppercase()) {
         "LISTENING" -> Color.parseColor("#06B6D4")
@@ -405,9 +413,12 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         else -> Color.parseColor("#64748B")
     }
 
-    private fun renderCards(items: List<AssistantStateBus.CardItem>) {
+    private fun renderCards(
+        items: List<AssistantStateBus.CardItem>,
+        prompt: AssistantStateBus.CredentialPrompt? = null,
+    ) {
         cardsLayout.removeAllViews()
-        if (items.isEmpty()) {
+        if (items.isEmpty() && prompt == null) {
             val welcome = TextView(this).apply {
                 text = "Welcome! Speech assistant output will show here.\nSay 'Jarvis' or tap ⚡ to start listening."
                 setTextColor(Color.WHITE)
@@ -468,9 +479,98 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
             cardsLayout.addView(card)
         }
 
+        if (prompt != null) {
+            cardsLayout.addView(buildCredentialPromptCard(prompt))
+        }
+
         scrollView.post {
             scrollView.fullScroll(View.FOCUS_DOWN)
         }
+    }
+
+    private fun buildCredentialPromptCard(prompt: AssistantStateBus.CredentialPrompt): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeBorderedBox(colorCard, Color.parseColor("#06B6D4"), strokeDp = 2, radiusDp = 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(10) }
+        }
+        card.addView(TextView(this).apply {
+            text = "🔐 Authentication Required: ${prompt.deviceName}"
+            setTextColor(Color.parseColor("#22D3EE"))
+            setTypeface(Typeface.DEFAULT_BOLD)
+            textSize = 13f
+        })
+        card.addView(TextView(this).apply {
+            text = "🔒 Enter ${prompt.securityType} below to unlock:"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 11.5f
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        val credInput = EditText(this).apply {
+            hint = "Enter PIN or Password..."
+            setHintTextColor(colorMutedText)
+            setTextColor(Color.WHITE)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = makeBorderedBox(colorResultCard, Color.parseColor("#475569"), strokeDp = 1, radiusDp = 8)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+        }
+        card.addView(credInput)
+
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val unlockBtn = Button(this).apply {
+            text = "Unlock"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#06B6D4"), Color.parseColor("#3B82F6"))
+            ).apply { cornerRadius = dp(8).toFloat() }
+            setOnClickListener {
+                val valText = credInput.text?.toString()?.trim().orEmpty()
+                if (valText.isNotEmpty()) {
+                    AssistantStateBus.clearCredentialPrompt()
+                    prompt.onSubmit(valText)
+                }
+            }
+        }
+        val cancelBtn = Button(this).apply {
+            text = "Use Device Screen"
+            isAllCaps = false
+            setTextColor(colorMutedText)
+            background = makeBorderedBox(Color.TRANSPARENT, Color.parseColor("#475569"), strokeDp = 1, radiusDp = 8)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+            setOnClickListener {
+                AssistantStateBus.clearCredentialPrompt()
+                prompt.onCancel()
+            }
+        }
+        btnRow.addView(unlockBtn)
+        btnRow.addView(cancelBtn)
+        card.addView(btnRow)
+        return card
+    }
+
+    private fun toggleSystemFloatingOverlay() {
+        if (!Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivity(intent)
+            return
+        }
+        startService(Intent(this, JarvisFloatingOverlayService::class.java))
     }
 
     /**
@@ -587,6 +687,15 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
     }
 
     private fun handleIntent(incoming: Intent?) {
+        if (UnlockProtocolServer.handleUsbAccessoryIntent(this, incoming)) {
+            return
+        }
+        if (Settings.canDrawOverlays(this)) {
+            try {
+                startService(Intent(this, JarvisFloatingOverlayService::class.java))
+            } catch (_: Exception) {
+            }
+        }
         val action = incoming?.action
         val forceRestart = action == Intent.ACTION_ASSIST ||
             action == "android.intent.action.VOICE_COMMAND" ||

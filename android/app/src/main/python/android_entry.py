@@ -225,6 +225,27 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
                 }
             )
 
+    unlock_match = re.match(r"^\s*(?:unlock|wake\s+and\s+unlock)\s+(.+)$", lower)
+    if unlock_match:
+        raw_target = unlock_match.group(1).strip()
+        tx_filter = None
+        for tx_kw in ("usb", "wifi", "wi-fi", "hotspot", "bluetooth"):
+            if f"via {tx_kw}" in raw_target or f"over {tx_kw}" in raw_target:
+                tx_filter = "wifi" if tx_kw in ("wi-fi", "hotspot") else tx_kw
+                raw_target = re.sub(rf"\b(?:via|over|on|using)\s+{re.escape(tx_kw)}\b", "", raw_target).strip()
+                break
+        try:
+            from device_manager import get_device_manager
+            mgr = get_device_manager()
+            results = mgr.unlock_device(target=raw_target or "all", transport_filter=tx_filter)
+            if results and any(r.success for r in results):
+                summary = "; ".join(r.message for r in results if r.success)
+                return json.dumps({"action": "chat", "reply": summary, "reply_lang": "en"})
+            summary = "; ".join(r.message for r in results) if results else f"Could not unlock {raw_target}."
+            return json.dumps({"action": "chat", "reply": summary, "reply_lang": "en"})
+        except Exception as exc:
+            return json.dumps({"action": "chat", "reply": f"Unlock failed: {exc}", "reply_lang": "en"})
+
     app_match = re.match(r"^\s*(?:open|launch|start)\s+(.+)$", lower)
     if app_match:
         return json.dumps({"action": "open_app", "app_query": app_match.group(1).strip()})

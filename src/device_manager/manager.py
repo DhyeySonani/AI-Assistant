@@ -11,7 +11,7 @@ import sys
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
-from config import ROOT
+from config import DATA_DIR, ROOT
 from database import log_to_db
 from device_manager.adapters import (
     AndroidAdapter,
@@ -48,7 +48,7 @@ class DeviceManager:
     """
 
     def __init__(self, db_path: Optional[Path] = None):
-        self.devices_file = db_path or (ROOT / "enrolled_devices.json")
+        self.devices_file = db_path or (DATA_DIR / "enrolled_devices.json")
         self.vault = DeviceCredentialVault()
 
         # Initialize transports
@@ -434,7 +434,7 @@ class DeviceManager:
         if not targets:
             err_msg = f"No matching devices found for target '{target}'. Ensure device is connected via USB, Wi-Fi, or Bluetooth."
             if transport_filter == "usb":
-                err_msg = "No USB connected devices found. Please ensure your Android or iOS device is connected via USB cable with USB debugging enabled."
+                err_msg = "No USB connected devices found. Please connect via USB Tethering / USB Ethernet cable without developer tools."
             elif transport_filter == "wifi":
                 err_msg = "No devices found on the same Wi-Fi or Hotspot network."
             return [
@@ -471,14 +471,30 @@ class DeviceManager:
                 secret, cred_type = cred_entry
 
             print(f"[DeviceManager] Unlocking {dev.name} ({dev.platform.value}) via {adapter.__class__.__name__}...")
-            res = adapter.unlock(
-                device=dev,
-                vault_secret=secret,
-                cred_type=cred_type,
-                transports=self.transports,
-                allow_hid=allow_hid,
-                interactive_prompt=interactive_prompt,
-            )
+            res = None
+            if not dev.metadata.get("is_host"):
+                try:
+                    from device_manager.unlock_protocol import perform_remote_unlock_handshake
+                    res = perform_remote_unlock_handshake(
+                        device=dev,
+                        vault_secret=secret,
+                        cred_type=cred_type,
+                        transports=self.transports,
+                        preferred_transport=transport_filter,
+                        interactive_prompt=interactive_prompt,
+                    )
+                except Exception:
+                    res = None
+
+            if res is None:
+                res = adapter.unlock(
+                    device=dev,
+                    vault_secret=secret,
+                    cred_type=cred_type,
+                    transports=self.transports,
+                    allow_hid=allow_hid,
+                    interactive_prompt=interactive_prompt,
+                )
 
             # If successfully unlocked with an interactively provided secret, remember in vault
             if res.success and res.details and res.details.get("save_secret"):

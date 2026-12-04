@@ -213,9 +213,36 @@ def prioritize_python_process() -> dict:
     return result
 
 
+def yield_startup_to_foreground() -> bool:
+    """Give CPU priority to Foreground apps/UI first, running Jarvis background startup at recessed CPU."""
+    try:
+        import psutil
+        proc = psutil.Process(os.getpid())
+        if sys.platform == "win32":
+            below = getattr(psutil, "BELOW_NORMAL_PRIORITY_CLASS", 0x00004000)
+            proc.nice(below)
+            return True
+        proc.nice(max(0, min(10, proc.nice() + 5)))
+        return True
+    except Exception:
+        pass
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k32 = ctypes.windll.kernel32
+            k32.GetCurrentThread.restype = wintypes.HANDLE
+            k32.SetThreadPriority.argtypes = [wintypes.HANDLE, ctypes.c_int]
+            k32.SetThreadPriority.restype = wintypes.BOOL
+            return bool(k32.SetThreadPriority(k32.GetCurrentThread(), -1))
+        except Exception:
+            pass
+    return False
+
+
 def init_process_tree_guardian() -> None:
-    """Initialize process tree protection and OS priority on startup."""
-    prioritize_python_process()
+    """Initialize process tree protection with Foreground-first / recessed Jarvis startup priority."""
+    yield_startup_to_foreground()
     # 1. Windows kernel Job Object (handles Task Manager kills automatically)
     if sys.platform == "win32":
         _setup_windows_job_object()

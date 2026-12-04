@@ -10,6 +10,9 @@ struct JarvisAssistantApp: App {
     @StateObject private var voiceEngine = OfflineVoiceEngine()
     @State private var commandText = ""
     @State private var collapsedBubble = false
+    @State private var bubbleOffset: CGSize = .zero
+    @State private var credInputText = ""
+    @State private var revealCred = false
     @State private var showInfoSheet = false
     @State private var pulseScale: CGFloat = 1.0
 
@@ -64,6 +67,13 @@ struct JarvisAssistantApp: App {
                                         .frame(width: 14, height: 14)
                                 }
                             }
+                            .offset(bubbleOffset)
+                            .gesture(
+                                DragGesture()
+                                    .onChanged { value in
+                                        bubbleOffset = value.translation
+                                    }
+                            )
                             .padding(24)
                         }
                     }
@@ -170,6 +180,63 @@ struct JarvisAssistantApp: App {
                                             .id(idx)
                                         }
                                     }
+                                    if let prompt = voiceEngine.activePrompt {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            Text("🔐 Authentication Required: \(prompt.deviceName)")
+                                                .font(.caption.bold())
+                                                .foregroundColor(.cyan)
+                                            Text("🔒 Enter \(prompt.securityType) below to unlock:")
+                                                .font(.caption2)
+                                                .foregroundColor(.gray)
+                                            HStack(spacing: 6) {
+                                                Group {
+                                                    if revealCred {
+                                                        TextField("Enter PIN or Password...", text: $credInputText)
+                                                    } else {
+                                                        SecureField("Enter PIN or Password...", text: $credInputText)
+                                                    }
+                                                }
+                                                .foregroundColor(.white)
+                                                .padding(8)
+                                                .background(colorResultCard)
+                                                .cornerRadius(6)
+                                                Button(revealCred ? "🙈" : "👁️") {
+                                                    revealCred.toggle()
+                                                }
+                                            }
+                                            HStack(spacing: 8) {
+                                                Button("Unlock") {
+                                                    let val = credInputText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                                    if !val.isEmpty {
+                                                        credInputText = ""
+                                                        voiceEngine.activePrompt = nil
+                                                        prompt.onSubmit(val)
+                                                    }
+                                                }
+                                                .font(.caption.bold())
+                                                .foregroundColor(.white)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 6)
+                                                .background(Color.cyan)
+                                                .cornerRadius(6)
+
+                                                Button("Use Device Screen") {
+                                                    credInputText = ""
+                                                    voiceEngine.activePrompt = nil
+                                                    prompt.onCancel()
+                                                }
+                                                .font(.caption)
+                                                .foregroundColor(.gray)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 6)
+                                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray.opacity(0.4), lineWidth: 1))
+                                            }
+                                        }
+                                        .padding(12)
+                                        .background(colorCard)
+                                        .cornerRadius(12)
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.cyan, lineWidth: 2))
+                                    }
                                 }
                             }
                             .onChange(of: voiceEngine.logLines.count) { count in
@@ -223,7 +290,11 @@ struct JarvisAssistantApp: App {
                 }
             }
             .onAppear {
-                voiceEngine.start()
+                // Prioritize Foreground SwiftUI draw first; launch Jarvis background service smoothly after render
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    voiceEngine.start()
+                    CrossPlatformUnlockService.shared.start()
+                }
                 withAnimation(.easeInOut(duration: 1.0).repeatForever(autoreverses: true)) {
                     pulseScale = 1.25
                 }

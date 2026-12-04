@@ -6,6 +6,7 @@ import SherpaOnnx
 public final class OfflineVoiceEngine: ObservableObject {
     @Published public private(set) var statusText = "Initializing offline AI models..."
     @Published public private(set) var logLines: [String] = []
+    @Published public var activePrompt: (id: UUID, deviceName: String, securityType: String, onSubmit: (String) -> Void, onCancel: () -> Void)? = nil
 
     public func clearLogs() {
         DispatchQueue.main.async {
@@ -38,7 +39,7 @@ public final class OfflineVoiceEngine: ObservableObject {
         "korean": ("ko", "kor_Hang", "Korean"),
     ]
 
-    private let workerQueue = DispatchQueue(label: "com.jarvis.ios.offlinevoice", qos: .userInteractive)
+    private let workerQueue = DispatchQueue(label: "com.jarvis.ios.offlinevoice", qos: .utility)
     private let translator = NllbOnnxTranslator()
     private let synth = AVSpeechSynthesizer()
 

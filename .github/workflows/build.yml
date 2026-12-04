@@ -20,18 +20,15 @@ jobs:
           python -m pip install --force-reinstall --no-deps onnxruntime-directml
       - name: Download models & voices for standalone bundle
         run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb
-      - name: Build standalone PyInstaller engine + native launcher
+      - name: Build single standalone Windows .exe (no Python required)
         shell: cmd
         run: |
+          set JARVIS_ONEFILE=1
           python -m PyInstaller --noconfirm packaging\JarvisAssistant.spec
-          cd windows
-          gcc -O2 -mwindows -municode -static -Wall -Wextra JarvisAssistant.c -o JarvisAssistant.exe -luser32 -lkernel32 -lshell32
-          cd ..
-          copy /Y windows\JarvisAssistant.exe dist\JarvisAssistantEngine\JarvisAssistant.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows-standalone-exe
-          path: dist/JarvisAssistantEngine
+          path: dist/JarvisAssistant.exe
 
   build-linux-chromeos:
     runs-on: ubuntu-latest
@@ -49,16 +46,14 @@ jobs:
           python -m pip install -r requirements.txt "optimum[onnxruntime]" pyinstaller
       - name: Download models & voices for standalone bundle
         run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb --skip-piper-cli
-      - name: Build standalone PyInstaller bundle + Linux X11 supervisor
+      - name: Build single standalone Linux/ChromeOS binary (no Python required)
         run: |
-          python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec
-          chmod +x linux/build_linux.sh
-          ./linux/build_linux.sh
-          cp -f linux/jarvis-assistant dist/JarvisAssistantEngine/jarvis-assistant
+          JARVIS_ONEFILE=1 python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec
+          chmod +x dist/jarvis-assistant
       - uses: actions/upload-artifact@v4
         with:
           name: linux-chromeos-standalone
-          path: dist/JarvisAssistantEngine
+          path: dist/jarvis-assistant
 
   build-macos-dmg:
     runs-on: macos-latest

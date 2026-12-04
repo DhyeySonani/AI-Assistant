@@ -278,9 +278,12 @@ def trigger_clean_restart(assistant=None) -> None:
 
     # Standalone self-respawn when not wrapped by supervisor
     try:
-        entry = str(ROOT / "interactive_speech_assistant.py")
         args = [a for a in sys.argv[1:] if a != "--restart"]
-        subprocess.Popen([sys.executable, entry, *args], cwd=str(ROOT))
+        if getattr(sys, "frozen", False):
+            subprocess.Popen([sys.executable, *args], cwd=str(Path(sys.executable).resolve().parent))
+        else:
+            entry = str(ROOT / "interactive_speech_assistant.py")
+            subprocess.Popen([sys.executable, entry, *args], cwd=str(ROOT))
     except Exception:
         pass
     os._exit(0)
@@ -339,14 +342,27 @@ def install_autostart(project_root: Optional[Path] = None) -> tuple[bool, str]:
         try:
             autostart_dir = Path.home() / ".config" / "autostart"
             autostart_dir.mkdir(parents=True, exist_ok=True)
+            is_frozen = getattr(sys, "frozen", False)
+            standalone_bin = next(
+                (c for c in (
+                    Path(sys.executable) if is_frozen else None,
+                    root / "jarvis-assistant",
+                    root / "dist" / "jarvis-assistant",
+                ) if c is not None and c.exists() and c.is_file()),
+                None,
+            )
             sup = root / "src" / "platform_supervisor.py"
+            exec_cmd = f'"{standalone_bin}"' if (is_frozen or standalone_bin) else f'"{sys.executable}" "{sup}"'
+            svc_exec = f'"{standalone_bin}" --headless' if (is_frozen or standalone_bin) else f'"{sys.executable}" "{sup}" --headless'
+            work_dir = standalone_bin.parent if (is_frozen and standalone_bin) else root
+
             desktop_path = autostart_dir / "jarvis-assistant.desktop"
             desktop_path.write_text(
                 "[Desktop Entry]\n"
                 "Type=Application\n"
                 "Name=Jarvis Assistant\n"
-                f'Exec="{sys.executable}" "{sup}"\n'
-                f"Path={root}\n"
+                f"Exec={exec_cmd}\n"
+                f"Path={work_dir}\n"
                 "X-GNOME-Autostart-enabled=true\n"
                 "Terminal=false\n",
                 encoding="utf-8",
@@ -357,8 +373,8 @@ def install_autostart(project_root: Optional[Path] = None) -> tuple[bool, str]:
             svc_path.write_text(
                 "[Unit]\nDescription=Jarvis Cross-Platform Voice & File Assistant\nAfter=graphical-session.target network.target\n\n"
                 "[Service]\nType=simple\n"
-                f'WorkingDirectory={root}\n'
-                f'ExecStart="{sys.executable}" "{sup}" --headless\n'
+                f"WorkingDirectory={work_dir}\n"
+                f"ExecStart={svc_exec}\n"
                 "Restart=always\nRestartSec=2\n\n"
                 "[Install]\nWantedBy=default.target\n",
                 encoding="utf-8",
@@ -372,17 +388,23 @@ def install_autostart(project_root: Optional[Path] = None) -> tuple[bool, str]:
             la_dir = Path.home() / "Library" / "LaunchAgents"
             la_dir.mkdir(parents=True, exist_ok=True)
             plist_path = la_dir / "com.jarvis.assistant.plist"
+            is_frozen = getattr(sys, "frozen", False)
             sup = root / "src" / "platform_supervisor.py"
+            prog_args = (
+                f"    <string>{sys.executable}</string>\n"
+                if is_frozen
+                else f"    <string>{sys.executable}</string>\n    <string>{sup}</string>\n"
+            )
+            work_dir = Path(sys.executable).resolve().parent if is_frozen else root
             plist_path.write_text(
                 '<?xml version="1.0" encoding="UTF-8"?>\n'
                 '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
                 '<plist version="1.0">\n<dict>\n'
                 "  <key>Label</key><string>com.jarvis.assistant</string>\n"
                 "  <key>ProgramArguments</key>\n  <array>\n"
-                f"    <string>{sys.executable}</string>\n"
-                f"    <string>{sup}</string>\n"
+                f"{prog_args}"
                 "  </array>\n"
-                f"  <key>WorkingDirectory</key><string>{root}</string>\n"
+                f"  <key>WorkingDirectory</key><string>{work_dir}</string>\n"
                 "  <key>RunAtLoad</key><true/>\n"
                 "  <key>KeepAlive</key><true/>\n"
                 "</dict>\n</plist>\n",

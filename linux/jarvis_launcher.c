@@ -8,6 +8,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
+#include <limits.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -84,13 +85,44 @@ int main(int argc, char **argv) {
         pid_t pid = fork();
         if (pid == 0) {
             setpgid(0, 0);
-            if (access("./JarvisAssistantEngine/JarvisAssistantEngine", X_OK) == 0) {
-                execl("./JarvisAssistantEngine/JarvisAssistantEngine", "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
-            } else if (access("./JarvisAssistantEngine", X_OK) == 0) {
-                execl("./JarvisAssistantEngine", "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
+            char exe_path[PATH_MAX] = {0};
+            char dir_path[PATH_MAX] = {0};
+            ssize_t r = readlink("/proc/self/exe", exe_path, sizeof(exe_path) - 1);
+            if (r > 0) {
+                exe_path[r] = '\0';
+                char *slash = strrchr(exe_path, '/');
+                if (slash) {
+                    size_t dlen = (size_t)(slash - exe_path);
+                    if (dlen < sizeof(dir_path)) {
+                        memcpy(dir_path, exe_path, dlen);
+                        dir_path[dlen] = '\0';
+                    }
+                }
             }
-            execlp("python3", "python3", "interactive_speech_assistant.py", (argc > 1 ? argv[1] : ""), (char *)NULL);
-            execlp("python3", "python3", "interactive_speech_assistant.py", (char *)NULL);
+            if (!dir_path[0]) {
+                snprintf(dir_path, sizeof(dir_path), ".");
+            }
+
+            char cand1[PATH_MAX + 64];
+            char cand2[PATH_MAX + 64];
+            char script_path[PATH_MAX + 64];
+            snprintf(cand1, sizeof(cand1), "%s/JarvisAssistantEngine/JarvisAssistantEngine", dir_path);
+            snprintf(cand2, sizeof(cand2), "%s/JarvisAssistantEngine", dir_path);
+            snprintf(script_path, sizeof(script_path), "%s/interactive_speech_assistant.py", dir_path);
+
+            if (access(cand1, X_OK) == 0) {
+                execl(cand1, "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
+            } else if (access(cand2, X_OK) == 0) {
+                execl(cand2, "JarvisAssistantEngine", (argc > 1 ? argv[1] : NULL), (char *)NULL);
+            } else if (access(script_path, R_OK) == 0) {
+                if (argc > 1) {
+                    execlp("python3", "python3", script_path, argv[1], (char *)NULL);
+                } else {
+                    execlp("python3", "python3", script_path, (char *)NULL);
+                }
+            } else {
+                fprintf(stderr, "Standalone JarvisAssistantEngine not found next to %s.\n", dir_path);
+            }
             _exit(127);
         }
         g_child_pid = pid;

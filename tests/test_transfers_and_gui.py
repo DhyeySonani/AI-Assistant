@@ -1372,6 +1372,257 @@ def test_mobile_offline_ai_engines_and_models():
     print("OK")
 
 
+def test_cross_platform_unlock_handshake_and_standalone():
+    """Verify standalone desktop binaries config and cross-OS P2P unlock handshake over USB/Wi-Fi/Hotspot/Bluetooth."""
+    print("[Test 15] Cross-platform unlock handshake & standalone binaries...", end=" ", flush=True)
+    import json
+    from device_manager.models import DeviceRecord, Platform
+    from device_manager.unlock_protocol import (
+        handle_unlock_session,
+        perform_remote_unlock_handshake,
+    )
+
+    root_dir = Path(__file__).resolve().parent.parent
+    spec_src = (root_dir / "packaging" / "JarvisAssistant.spec").read_text(encoding="utf-8")
+    wf_src = (root_dir / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
+    assert 'JARVIS_ONEFILE' in spec_src
+    assert 'dist/JarvisAssistant.exe' in wf_src and 'dist/jarvis-assistant' in wf_src
+
+    # 1. Verify frozen self-respawn uses sys.executable without interactive_speech_assistant.py
+    import power_and_lifecycle as pl
+    with patch.object(sys, "frozen", True, create=True), \
+         patch.object(sys, "executable", str(root_dir / "JarvisAssistant.exe")), \
+         patch("subprocess.Popen") as mock_popen, \
+         patch("os._exit"):
+        pl.trigger_clean_restart(None)
+        spawn_cmd = mock_popen.call_args[0][0]
+        assert spawn_cmd[0].endswith("JarvisAssistant.exe")
+        assert not any("interactive_speech_assistant.py" in str(a) for a in spawn_cmd)
+
+    # 2. Verify full 4-step handshake across transports (usb, wifi, hotspot, bluetooth) & OSes
+    for tx_name in ("usb", "wifi", "hotspot", "bluetooth"):
+        for target_os in ("windows", "linux", "chromeos", "macos", "android", "ios"):
+            srv_sock, cli_sock = socket.socketpair()
+            srv_sock.settimeout(5.0)
+            cli_sock.settimeout(5.0)
+
+            events = []
+            unlock_called = []
+
+            class _ObsAssistant:
+                def display_output(self, txt):
+                    events.append(txt)
+
+            def _srv_worker(s=srv_sock, os_name=target_os, tx=tx_name):
+                with s:
+                    first = s.recv(4096)
+                    handle_unlock_session(
+                        s,
+                        first,
+                        transport=tx,
+                        assistant=_ObsAssistant(),
+                        security_fn=lambda: {
+                            "os": os_name,
+                            "device_name": f"Target {os_name}",
+                            "security_type": "pin",
+                            "locked": True,
+                        },
+                        verify_fn=lambda cred, _p, _n, _st, _lk: (cred == "2468", "OK" if cred == "2468" else "Wrong PIN"),
+                        unlock_fn=lambda _c, _st: (unlock_called.append(True) or True, "Unlocked cleanly"),
+                    )
+
+            t = threading.Thread(target=_srv_worker, daemon=True)
+            t.start()
+
+            target_dev = DeviceRecord(
+                device_id=f"dev_{target_os}_{tx_name}",
+                name=f"My {target_os}",
+                platform=Platform.from_string(target_os),
+            )
+            prompted = []
+            res = perform_remote_unlock_handshake(
+                device=target_dev,
+                vault_secret=None,
+                cred_type="pin",
+                transports={},
+                preferred_transport=tx_name,
+                interactive_prompt=lambda _d, sec_t: prompted.append(sec_t) or "2468",
+                sock_override=(cli_sock, tx_name),
+            )
+            t.join(timeout=4.0)
+            assert res is not None and res.success is True, f"Failed for {target_os}/{tx_name}: {res}"
+            assert prompted == ["pin"]
+            assert res.details.get("security_type") == "pin"
+            assert res.details.get("remote_os") == target_os
+            assert res.details.get("save_secret") == "2468"
+            assert unlock_called == [True]
+            assert any("Unlock request received" in e for e in events)
+
+    # 3. Verify wrong credentials are strictly REJECTED and unlock_fn is never executed
+    srv_bad, cli_bad = socket.socketpair()
+    srv_bad.settimeout(5.0)
+    cli_bad.settimeout(5.0)
+    bad_unlock_called = []
+
+    def _bad_worker():
+        with srv_bad:
+            first = srv_bad.recv(4096)
+            handle_unlock_session(
+                srv_bad,
+                first,
+                transport="wifi",
+                security_fn=lambda: {"os": "windows", "device_name": "PC", "security_type": "password", "locked": True},
+                verify_fn=lambda cred, *_a: (cred == "correct_pw", "Invalid password"),
+                unlock_fn=lambda *_a: (bad_unlock_called.append(True) or True, "Should not run"),
+            )
+
+    tb = threading.Thread(target=_bad_worker, daemon=True)
+    tb.start()
+    bad_res = perform_remote_unlock_handshake(
+        device=DeviceRecord(device_id="pc1", name="PC", platform=Platform.WINDOWS),
+        vault_secret="wrong_pw",
+        cred_type="password",
+        transports={},
+        sock_override=(cli_bad, "wifi"),
+    )
+    tb.join(timeout=4.0)
+    assert bad_res is not None and bad_res.success is False
+    assert bad_unlock_called == []
+
+    # 4. Verify stored credential is used FIRST; on failure asks GUI -> sends updated -> updates vault
+    srv_retry, cli_retry = socket.socketpair()
+    srv_retry.settimeout(5.0)
+    cli_retry.settimeout(5.0)
+    retry_attempts = []
+
+    def _retry_worker():
+        with srv_retry:
+            first = srv_retry.recv(4096)
+            handle_unlock_session(
+                srv_retry,
+                first,
+                transport="hotspot",
+                security_fn=lambda: {"os": "android", "device_name": "Phone", "security_type": "pin", "locked": True},
+                verify_fn=lambda cred, *_a: (retry_attempts.append(cred) or cred == "9999", "Updated PIN accepted" if cred == "9999" else "Stale PIN rejected"),
+                unlock_fn=lambda *_a: (True, "Unlocked with updated PIN"),
+            )
+
+    tr = threading.Thread(target=_retry_worker, daemon=True)
+    tr.start()
+    gui_prompts = []
+    retry_res = perform_remote_unlock_handshake(
+        device=DeviceRecord(device_id="ph1", name="Phone", platform=Platform.ANDROID, has_stored_credentials=True),
+        vault_secret="0000",  # Stale stored credential tried FIRST
+        cred_type="pin",
+        transports={},
+        interactive_prompt=lambda _d, sec_t: gui_prompts.append(sec_t) or "9999",
+        sock_override=(cli_retry, "hotspot"),
+    )
+    tr.join(timeout=4.0)
+    assert retry_attempts == ["0000", "9999"], f"Expected stored-first then updated retry, got {retry_attempts}"
+    assert gui_prompts == ["pin"]
+    assert retry_res is not None and retry_res.success is True
+    assert retry_res.details.get("save_secret") == "9999"
+
+    # 5. Verify Face Reco / Fingerprint: uses Device A camera/fingerprint live stream if present, else informs user
+    srv_bio1, cli_bio1 = socket.socketpair()
+    srv_bio1.settimeout(5.0)
+    cli_bio1.settimeout(5.0)
+    threading.Thread(
+        target=lambda: handle_unlock_session(
+            srv_bio1,
+            srv_bio1.recv(4096),
+            transport="wifi",
+            security_fn=lambda: {"os": "ios", "device_name": "iPhone", "security_type": "biometric", "locked": True},
+            verify_fn=lambda *_a: (True, "Biometric OK"),
+            unlock_fn=lambda *_a: (True, "Unlocked via live camera stream"),
+        ),
+        daemon=True,
+    ).start()
+    bio_ok_res = perform_remote_unlock_handshake(
+        device=DeviceRecord(device_id="ip1", name="iPhone", platform=Platform.IOS),
+        vault_secret=None,
+        cred_type="biometric",
+        transports={},
+        sock_override=(cli_bio1, "wifi"),
+        biometric_stream_fn=lambda _m, detector=None: (True, {"biometric_modality": "face", "live_stream": True}, "Captured"),
+    )
+    assert bio_ok_res is not None and bio_ok_res.success is True
+    assert bio_ok_res.details.get("biometric_stream", {}).get("live_stream") is True
+
+    srv_bio0, cli_bio0 = socket.socketpair()
+    srv_bio0.settimeout(5.0)
+    cli_bio0.settimeout(5.0)
+    threading.Thread(
+        target=lambda: handle_unlock_session(
+            srv_bio0,
+            srv_bio0.recv(4096),
+            transport="wifi",
+            security_fn=lambda: {"os": "android", "device_name": "Phone", "security_type": "biometric", "locked": True},
+        ),
+        daemon=True,
+    ).start()
+    bio_missing_res = perform_remote_unlock_handshake(
+        device=DeviceRecord(device_id="ph2", name="Phone", platform=Platform.ANDROID),
+        vault_secret=None,
+        cred_type="biometric",
+        transports={},
+        sock_override=(cli_bio0, "wifi"),
+        biometric_detector=lambda: {"has_camera": False, "has_fingerprint": False},
+    )
+    assert bio_missing_res is not None and bio_missing_res.success is False
+    assert "does not have a live" in bio_missing_res.message
+
+    # 6. Verify unlock_protocol does not invoke ADB / developer bridge tools
+    up_src = (root_dir / "src" / "device_manager" / "unlock_protocol.py").read_text(encoding="utf-8")
+    assert "adb forward" not in up_src.lower() and "iproxy" not in up_src.lower()
+
+    # 7. Verify non-tethering USB raw stream & OS receive helper + ChromeOS biometrics + foreground-first startup
+    from device_manager.unlock_protocol import _UsbStreamSocket, tell_os_enable_usb_receive, detect_device_a_biometrics
+    ok_usb_os, msg_usb_os = tell_os_enable_usb_receive()
+    assert ok_usb_os is True and msg_usb_os
+
+    srv_u, cli_u = socket.socketpair()
+    cli_u_wrapped = _UsbStreamSocket(
+        read_fn=lambda sz, _t: cli_u.recv(sz),
+        write_fn=lambda b: cli_u.sendall(b),
+        close_fn=cli_u.close,
+    )
+    threading.Thread(
+        target=lambda: handle_unlock_session(
+            srv_u,
+            srv_u.recv(4096),
+            transport="usb",
+            security_fn=lambda: {"os": "android", "device_name": "Phone", "security_type": "none", "locked": False},
+            unlock_fn=lambda *_a: (True, "USB raw accessory unlocked"),
+        ),
+        daemon=True,
+    ).start()
+    raw_usb_res = perform_remote_unlock_handshake(
+        device=DeviceRecord(device_id="usb_raw", name="Phone", platform=Platform.ANDROID),
+        vault_secret=None,
+        cred_type="none",
+        transports={},
+        sock_override=(cli_u_wrapped, "usb"),
+    )
+    assert raw_usb_res is not None and raw_usb_res.success is True
+
+    # ChromeOS biometrics detection via /dev/cros_fp + /dev/video0
+    with patch("device_manager.unlock_protocol.get_os_profile", return_value="chromeos"), \
+         patch("builtins.__import__", side_effect=ImportError("no cv2")), \
+         patch("os.path.exists", side_effect=lambda p: p in ("/dev/video0", "/dev/cros_fp")):
+        cros_caps = detect_device_a_biometrics()
+        assert cros_caps["has_camera"] is True and cros_caps["has_fingerprint"] is True
+
+    # Foreground-first startup priority
+    import process_tree as pt
+    with patch.object(pt, "yield_startup_to_foreground", return_value=True) as mock_yield:
+        pt.init_process_tree_guardian()
+        mock_yield.assert_called_once()
+
+    print("OK")
+
+
 if __name__ == "__main__":
     test_discovery_rejects_stale_and_random_mac()
     test_powershell_scripts_parse_cleanly()
@@ -1387,4 +1638,5 @@ if __name__ == "__main__":
     test_autostart_sleeplock_hotkey_and_dist_folders()
     test_pyinstaller_and_chaquopy_packaging()
     test_mobile_offline_ai_engines_and_models()
+    test_cross_platform_unlock_handshake_and_standalone()
     print("\nALL_TRANSFERS_AND_GUI_TESTS_PASSED")

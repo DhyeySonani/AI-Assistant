@@ -85,8 +85,8 @@ class NetworkTransport(BaseTransport):
             except Exception:
                 pass
 
-        # 3. Always check well-known Mobile Hotspot subnets (Windows, Linux, macOS)
-        hotspot_defaults = ["192.168.137", "10.42.0", "192.168.2", "192.168.43"]
+        # 3. Always check well-known Mobile Hotspot & USB Tethering subnets (Windows, Linux, macOS, Android, iOS)
+        hotspot_defaults = ["192.168.137", "10.42.0", "192.168.2", "192.168.43", "192.168.42", "172.20.10"]
         for hp in hotspot_defaults:
             if hp not in found_prefixes:
                 # Check if host has an IP in this range

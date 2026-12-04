@@ -928,6 +928,33 @@ class MultiTransportServer:
                 conn.close()
                 return
 
+            if peek.lstrip().startswith(b"{"):
+                try:
+                    preview_json = json.loads(peek.decode("utf-8", errors="ignore").splitlines()[0])
+                except Exception:
+                    preview_json = {}
+                if preview_json.get("type") == "UNLOCK_REQUEST":
+                    from device_manager.unlock_protocol import handle_unlock_session, infer_transport_name
+                    tx_name = infer_transport_name(conn, addr, declared=preview_json.get("transport"))
+                    handle_unlock_session(conn, peek, transport=tx_name, assistant=self.assistant)
+                    return
+                if preview_json.get("command") == "GET_INFO":
+                    import platform as _plat
+                    from platform_utils import get_os_profile, get_os_friendly_name
+                    from device_manager.unlock_protocol import inspect_local_os_security
+                    sec = inspect_local_os_security()
+                    prof = get_os_profile()
+                    info = {
+                        "platform": prof,
+                        "name": get_os_friendly_name(prof),
+                        "hostname": _plat.node(),
+                        "security_type": sec.get("security_type", "none"),
+                        "locked": sec.get("locked", False),
+                    }
+                    conn.sendall(json.dumps(info).encode("utf-8"))
+                    conn.close()
+                    return
+
             if peek.strip() == b"UNLOCK":
                 conn.sendall(b"UNLOCKED")
                 conn.close()

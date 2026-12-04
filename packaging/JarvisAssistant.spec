@@ -1,11 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
 """
 Universal cross-platform PyInstaller spec for Jarvis Assistant (Windows, macOS, Linux, ChromeOS).
-Bundles Python + all libraries + src/ + models/ + voices/ + piper/ into a standalone executable
-that runs on devices with NO Python installation.
+Bundles Python + all libraries + src/ + models/ + voices/ + piper/ into a completely standalone
+executable that runs independently with NO Python installation required.
 
-Build with:
-  pyinstaller --noconfirm packaging/JarvisAssistant.spec
+Build modes:
+  - Windows / Linux / ChromeOS: JARVIS_ONEFILE=1 (default) -> single standalone binary
+      Windows:        dist/JarvisAssistant.exe
+      Linux/ChromeOS: dist/jarvis-assistant
+  - macOS (darwin): standalone dist/JarvisAssistant.app bundle -> macos/JarvisAssistant.dmg
 """
 
 import os
@@ -15,6 +18,11 @@ from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 ROOT = Path(SPECPATH).resolve().parent
 ENTRYPOINT = str(ROOT / "interactive_speech_assistant.py")
+IS_DARWIN = sys.platform == "darwin"
+IS_LINUX = sys.platform.startswith("linux")
+ONEFILE = (os.environ.get("JARVIS_ONEFILE", "1") == "1") and (not IS_DARWIN)
+
+APP_EXE_NAME = "jarvis-assistant" if IS_LINUX else "JarvisAssistant"
 
 datas = [
     (str(ROOT / "src" / "web"), "src/web"),
@@ -86,32 +94,50 @@ a = Analysis(
 
 pyz = PYZ(a.pure)
 
-exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="JarvisAssistantEngine",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    uac_admin=False,
-)
-
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name="JarvisAssistantEngine",
-)
-
-if sys.platform == "darwin":
-    app = BUNDLE(
-        coll,
-        name="JarvisAssistant.app",
-        bundle_identifier="com.jarvis.assistant",
+if ONEFILE:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        a.binaries,
+        a.zipfiles,
+        a.datas,
+        [],
+        name=APP_EXE_NAME,
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=False,
+        runtime_tmpdir=None,
+        console=False,
+        uac_admin=False,
     )
+else:
+    exe = EXE(
+        pyz,
+        a.scripts,
+        [],
+        exclude_binaries=True,
+        name=APP_EXE_NAME,
+        debug=False,
+        bootloader_ignore_signals=False,
+        strip=False,
+        upx=False,
+        console=False,
+        uac_admin=False,
+    )
+
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=False,
+        name=APP_EXE_NAME,
+    )
+
+    if IS_DARWIN:
+        app = BUNDLE(
+            coll,
+            name="JarvisAssistant.app",
+            bundle_identifier="com.jarvis.assistant",
+        )

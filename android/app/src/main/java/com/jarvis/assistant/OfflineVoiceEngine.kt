@@ -98,8 +98,13 @@ class OfflineVoiceEngine(
             systemTtsReady = (status == TextToSpeech.SUCCESS)
         }
 
-        reportStatus("THINKING", "Loading offline Whisper, Silero VAD & Piper ONNX...")
+        reportStatus("IDLE", "Foreground ready — starting Jarvis in background...")
         worker.execute {
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                Thread.sleep(500L)
+            } catch (_: Throwable) {
+            }
             try {
                 val am = context.assets
                 if (MobileModelManager.hasSpeechModels(context)) {
@@ -255,7 +260,7 @@ class OfflineVoiceEngine(
 
         recordThread = Thread({
             try {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             } catch (_: Throwable) {
             }
             val minBuf = AudioRecord.getMinBufferSize(

@@ -1,2 +1,15 @@
-assistant tells OS to implement custom bluetooth file receiving mechanism when 
-assistant is active and fallback to its mechanism  when assistant is inactive
+for windows/ linux/ chrome OS/ mac their executable file should run independently not with python.
+
+device unlocking mechanism over USB/ wifi/ hospot/ bluetooth:
+
+Device A :
+
+Jarvis sends Unlock Request , receives security type, sends creditinatilas and receive 
+
+Dvice B :
+
+OS recives request , infrom its jarvis, jarvis tells its OS to 
+send security type , jarvis recives creditaiantialsand verify it 
+device is unlock and ack is sent
+
+make it cross platform as both device can be on any OS

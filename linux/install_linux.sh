@@ -9,15 +9,22 @@ if [ -f "$LINUX_DIR/build_linux.sh" ] && command -v gcc >/dev/null 2>&1; then
 fi
 
 LAUNCH_CMD="python3 \"$ROOT_DIR/src/platform_supervisor.py\""
-if [ -x "$LINUX_DIR/jarvis-assistant" ]; then
-    LAUNCH_CMD="\"$LINUX_DIR/jarvis-assistant\""
-fi
+SVC_CMD="/usr/bin/env python3 \"$ROOT_DIR/src/platform_supervisor.py\""
+WORK_DIR="$ROOT_DIR"
+for bin in "$ROOT_DIR/jarvis-assistant" "$ROOT_DIR/dist/jarvis-assistant" "$LINUX_DIR/jarvis-assistant"; do
+    if [ -x "$bin" ]; then
+        LAUNCH_CMD="\"$bin\""
+        SVC_CMD="\"$bin\" --headless"
+        WORK_DIR="$(dirname "$bin")"
+        break
+    fi
+done
 
 cat > "$HOME/.config/autostart/jarvis-assistant.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Jarvis Assistant
-Path=$ROOT_DIR
+Path=$WORK_DIR
 Exec=$LAUNCH_CMD
 X-GNOME-Autostart-enabled=true
 Terminal=false
@@ -30,8 +37,8 @@ After=graphical-session.target network.target
 
 [Service]
 Type=simple
-WorkingDirectory=$ROOT_DIR
-ExecStart=/usr/bin/env python3 "$ROOT_DIR/src/platform_supervisor.py"
+WorkingDirectory=$WORK_DIR
+ExecStart=$SVC_CMD
 Restart=always
 RestartSec=2
 

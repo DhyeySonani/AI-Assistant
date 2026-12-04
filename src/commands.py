@@ -2608,9 +2608,13 @@ def execute_unlock_command(command_text: str, assistant) -> bool:
         else:
             msg_lower = r.message.lower()
             if "unauthorized" in msg_lower and "usb debugging" in msg_lower:
-                clean_fail = "Please tap 'Allow USB debugging' on your phone screen"
+                clean_fail = "Please connect via consumer USB Tethering, Wi-Fi, Hotspot, or Bluetooth"
+            elif "does not have a live" in msg_lower or "biometric" in msg_lower or "fingerprint reader" in msg_lower or "camera" in msg_lower:
+                clean_fail = r.message
             elif "awake at lockscreen" in msg_lower or "enter your pin" in msg_lower:
                 clean_fail = "Please unlock directly on device screen"
+            elif r.message:
+                clean_fail = r.message
             else:
                 clean_fail = "Unable to unlock"
             display_lines.append(f"  {status_icon} {r.device_name} ({r.platform.value.upper()}): {clean_fail}")
@@ -2624,14 +2628,14 @@ def execute_unlock_command(command_text: str, assistant) -> bool:
     for r in results:
         if not r.success:
             msg_lower = r.message.lower()
-            if "unauthorized" in msg_lower and "usb debugging" in msg_lower:
-                speech_parts.append(f"{r.device_name} requires USB debugging authorization. Please tap Allow on your phone screen.")
+            if "does not have a live" in msg_lower or "fingerprint reader" in msg_lower or "camera" in msg_lower:
+                speech_parts.append(r.message)
             elif "awake at lockscreen" in msg_lower or "enter your pin" in msg_lower:
                 speech_parts.append(f"{r.device_name} is awake at the lock screen. Please unlock it directly on the device.")
             elif "no matching devices" in msg_lower or "no usb" in msg_lower or "no connected" in msg_lower:
                 speech_parts.append(r.message)
             else:
-                speech_parts.append(f"Unable to unlock {r.device_name}.")
+                speech_parts.append(r.message or f"Unable to unlock {r.device_name}.")
 
     if not results:
         speech_parts.append("No connected devices were found.")

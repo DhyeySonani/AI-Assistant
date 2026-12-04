@@ -39,6 +39,8 @@ class AssistantForegroundService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     @Volatile
     private var voiceEngine: OfflineVoiceEngine? = null
+    @Volatile
+    private var unlockServer: UnlockProtocolServer? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -60,8 +62,19 @@ class AssistantForegroundService : Service() {
         startForegroundCompat(notif)
 
         pythonExecutor.execute {
+            try {
+                // Prioritize foreground UI/OS first; run Jarvis background startup at recessed CPU priority
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                if (!isRestart && action != ACTION_WAKE_NOW && manualText.isNullOrBlank()) {
+                    Thread.sleep(600L)
+                }
+            } catch (_: Throwable) {
+            }
             runEmbeddedPython(restart = isRestart)
             ensureVoiceEngineStarted(forceRestart = isRestart || action == ACTION_START_VOICE)
+            if (unlockServer == null) {
+                unlockServer = UnlockProtocolServer(this).also { it.start() }
+            }
             when (action) {
                 ACTION_TOGGLE_MUTE -> voiceEngine?.toggleMute()
                 ACTION_WAKE_NOW -> voiceEngine?.wakeNow()
@@ -227,6 +240,8 @@ class AssistantForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        unlockServer?.stop()
+        unlockServer = null
         voiceEngine?.stop()
         voiceEngine = null
         releaseLocks()
