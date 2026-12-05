@@ -15,7 +15,7 @@ public final class OfflineVoiceEngine: ObservableObject {
     }
 
     private static let sampleRate: Double = 16000.0
-    private static let wakePattern = #"^\s*(?:hey|ok|okay|hi|hello)?[\s,]*(?:jarvis|jarvish|jarves|jervis|jarviz)\b[\s,.:;!?-]*"#
+    private static let wakePattern = #"\b(?:(?:hey|ok|okay|hi|hello)[\s,]+)?(?:jarvis|jarvish|jarves|jervis|javis|jarviz|charvis|garvis|jarvus|travis|javas|java's|jarv\s+is|jar\s+is|jadwis|jardis|jeremy)\b[\s,.:;!?-]*"#
 
     private static let languageMap: [String: (short: String, nllb: String, label: String)] = [
         "english": ("en", "eng_Latn", "English"),
@@ -102,9 +102,9 @@ public final class OfflineVoiceEngine: ObservableObject {
 
         if MobileModelPaths.hasSpeechModels(),
            let vadURL = MobileModelPaths.fileURL("silero_vad.int8.onnx"),
-           let encURL = MobileModelPaths.fileURL("whisper-small/encoder.int8.onnx"),
-           let decURL = MobileModelPaths.fileURL("whisper-small/decoder.int8.onnx"),
-           let tokURL = MobileModelPaths.fileURL("whisper-small/tokens.txt") {
+           let encURL = MobileModelPaths.fileURL("whisper-medium/encoder.int8.onnx"),
+           let decURL = MobileModelPaths.fileURL("whisper-medium/decoder.int8.onnx"),
+           let tokURL = MobileModelPaths.fileURL("whisper-medium/tokens.txt") {
             let silero = sherpaOnnxSileroVadModelConfig(
                 model: vadURL.path,
                 threshold: 0.40,

@@ -35,9 +35,9 @@ SILERO_VAD_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
     "silero_vad.int8.onnx"
 )
-WHISPER_SMALL_URL = (
+WHISPER_MEDIUM_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
-    "sherpa-onnx-whisper-small.tar.bz2"
+    "sherpa-onnx-whisper-medium.tar.bz2"
 )
 PIPER_EN_URL = (
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/"
@@ -202,14 +202,14 @@ def stage_models(stage_dir: Path, include_nllb: bool = True, clean_cache: bool =
     vad_src = download_file(SILERO_VAD_URL, CACHE_DIR / "silero_vad.int8.onnx", min_bytes=50_000)
     _place_file(vad_src, stage_dir / "silero_vad.int8.onnx", move=clean_cache)
 
-    whisper_dir = stage_dir / "whisper-small"
+    whisper_dir = stage_dir / "whisper-medium"
     if not (
         (whisper_dir / "encoder.int8.onnx").exists()
         and (whisper_dir / "decoder.int8.onnx").exists()
         and (whisper_dir / "tokens.txt").exists()
     ):
         whisper_tar = download_file(
-            WHISPER_SMALL_URL, CACHE_DIR / "sherpa-onnx-whisper-small.tar.bz2", min_bytes=100_000_000
+            WHISPER_MEDIUM_URL, CACHE_DIR / "sherpa-onnx-whisper-medium.tar.bz2", min_bytes=200_000_000
         )
         _extract_matching_members(
             whisper_tar,

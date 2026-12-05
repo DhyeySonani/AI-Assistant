@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
     private var isCollapsedBubble = false
     private var lastRenderedCardCount = -1
     private var lastCardIdRendered = -1L
+    private var appInitialized = false
+    private var promptedOverlayOnLaunch = false
 
     private val colorBg = Color.parseColor("#0B0C10")
     private val colorCard = Color.parseColor("#0F172A")
@@ -73,16 +75,96 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         window.statusBarColor = colorBg
         window.navigationBarColor = colorBg
 
+        if (!Settings.canDrawOverlays(this)) {
+            showOverlayPermissionGate()
+            if (!promptedOverlayOnLaunch) {
+                promptedOverlayOnLaunch = true
+                openOverlayPermissionSettings()
+            }
+            return
+        }
+
+        initializeJarvisApp(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!appInitialized && Settings.canDrawOverlays(this)) {
+            initializeJarvisApp(intent)
+        }
+    }
+
+    private fun initializeJarvisApp(incomingIntent: Intent?) {
+        if (appInitialized) return
+        appInitialized = true
+
         setContentView(buildWindowsStyleOverlayUi())
 
-        requestRequiredPermissions()
-        requestIgnoreBatteryOptimizations()
-        handleIntent(intent)
+        val askedPerms = requestRequiredPermissions()
+        if (!askedPerms) {
+            requestIgnoreBatteryOptimizations()
+        }
+        handleIntent(incomingIntent)
+        AssistantStateBus.addListener(this)
+    }
+
+    private fun showOverlayPermissionGate() {
+        val gate = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(colorBg)
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = makeBorderedBox(colorCard, colorBorder, strokeDp = 2, radiusDp = 16)
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+        }
+        box.addView(TextView(this).apply {
+            text = "🪟 Display Over Other Apps Required"
+            setTextColor(colorTitle)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            textSize = 16f
+            gravity = Gravity.CENTER
+        })
+        box.addView(TextView(this).apply {
+            text = "Enable 'Display over other apps' for Jarvis Assistant so the floating bubble & overlay work like Windows before opening the app."
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(18))
+        })
+        box.addView(Button(this).apply {
+            text = "Enable Display Over Other Apps"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            setTypeface(Typeface.DEFAULT_BOLD)
+            background = makeBorderedBox(Color.parseColor("#0284C7"), Color.parseColor("#38BDF8"), strokeDp = 1, radiusDp = 10)
+            setPadding(dp(18), dp(10), dp(18), dp(10))
+            setOnClickListener { openOverlayPermissionSettings() }
+        })
+        gate.addView(box)
+        setContentView(gate)
+    }
+
+    private fun openOverlayPermissionSettings() {
+        try {
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        } catch (_: Exception) {
+        }
     }
 
     override fun onStart() {
         super.onStart()
-        AssistantStateBus.addListener(this)
+        if (appInitialized) {
+            AssistantStateBus.addListener(this)
+        }
     }
 
     override fun onStop() {
@@ -678,6 +760,7 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
                     isUser = false
                 )
             }
+            requestIgnoreBatteryOptimizations()
         }
     }
 
@@ -706,7 +789,7 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         )
     }
 
-    private fun requestRequiredPermissions() {
+    private fun requestRequiredPermissions(): Boolean {
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -720,7 +803,9 @@ class MainActivity : AppCompatActivity(), AssistantStateBus.Listener {
         }
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1001)
+            return true
         }
+        return false
     }
 
     private fun requestIgnoreBatteryOptimizations() {

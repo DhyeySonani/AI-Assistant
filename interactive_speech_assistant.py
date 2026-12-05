@@ -411,9 +411,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Interactive voice assistant")
     parser.add_argument(
         "--model",
-        default="small",
+        default="medium",
         choices=["tiny", "base", "small", "medium", "large-v3"],
-        help="Whisper model size (default: small)"
+        help="Whisper model size (default: medium)"
     )
     parser.add_argument(
         "--device",

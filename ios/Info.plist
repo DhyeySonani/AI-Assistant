@@ -2,35 +2,13 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDisplayName</key>
-	<string>Jarvis Assistant</string>
-	<key>CFBundleIdentifier</key>
-	<string>com.jarvis.assistant.ios</string>
-	<key>CFBundleName</key>
+	<key>ArchiveVersion</key>
+	<integer>2</integer>
+	<key>CreationDate</key>
+	<date>2026-12-04T13:13:10Z</date>
+	<key>Name</key>
 	<string>JarvisAssistantIOS</string>
-	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
-	<key>CFBundleVersion</key>
-	<string>1</string>
-	<key>LSRequiresIPhoneOS</key>
-	<true/>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Jarvis uses on-device Whisper ONNX and Silero VAD for offline wake-word listening, speech recognition, and voice translation.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Jarvis runs speech recognition completely offline on your device.</string>
-	<key>UIBackgroundModes</key>
-	<array>
-		<string>audio</string>
-		<string>processing</string>
-	</array>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>com.jarvis.assistant.keepalive</string>
-	</array>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
+	<key>SchemeName</key>
+	<string>JarvisAssistantIOS</string>
 </dict>
 </plist>

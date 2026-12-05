@@ -179,13 +179,14 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
 
     tgt_short = None
     source_text = clean
+    clean_lower = clean.lower()
     sorted_lang_names = sorted(LANGUAGE_NAMES.keys(), key=len, reverse=True)
     for prep in ("to ", "into ", "in "):
         for lang_name in sorted_lang_names:
             pattern = prep + lang_name
-            if pattern in lower:
+            if pattern in clean_lower:
                 tgt_short = LANGUAGE_NAMES[lang_name]
-                idx = lower.find(pattern)
+                idx = clean_lower.find(pattern)
                 source_text = (clean[:idx] + " " + clean[idx + len(pattern):]).strip()
                 break
         if tgt_short:
@@ -210,7 +211,7 @@ def process_voice_command(text: str, whisper_lang: str = "en", last_src_nllb: st
             "",
             trimmed,
             flags=re.IGNORECASE,
-        ).strip()
+        ).strip().strip("\"'“”‘’")
         w_short = (whisper_lang or "en").lower().split("-")[0]
         src_nllb = NLLB_LANGS.get(w_short, last_src_nllb or "eng_Latn")
         if trimmed:

@@ -20,8 +20,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import kotlin.math.abs
@@ -181,11 +185,59 @@ class JarvisFloatingOverlayService : Service(), AssistantStateBus.Listener {
             text = "Say 'Jarvis' anytime"
             setTextColor(Color.WHITE)
             textSize = 12f
-            setPadding(0, dp(8), 0, 0)
-            maxLines = 4
+            setPadding(0, dp(8), 0, dp(6))
         }
         statusBody = body
-        card.addView(body)
+        val bodyScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(130))
+            addView(body)
+        }
+        card.addView(bodyScroll)
+
+        // Interactive command bar inside the system-wide floating overlay (same as Windows)
+        val cmdRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val cmdInput = EditText(this).apply {
+            hint = "Ask Jarvis..."
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            isSingleLine = true
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setBackgroundColor(Color.parseColor("#1E293B"))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+        }
+        val sendBtn = Button(this).apply {
+            text = "Send"
+            isAllCaps = false
+            textSize = 11.5f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0284C7"))
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            minHeight = 0
+            minimumHeight = 0
+            setOnClickListener {
+                val txt = cmdInput.text?.toString()?.trim().orEmpty()
+                if (txt.isNotEmpty()) {
+                    cmdInput.setText("")
+                    val i = Intent(this@JarvisFloatingOverlayService, AssistantForegroundService::class.java).apply {
+                        action = AssistantForegroundService.ACTION_PROCESS_TEXT
+                        putExtra(AssistantForegroundService.EXTRA_TEXT, txt)
+                    }
+                    ContextCompat.startForegroundService(this@JarvisFloatingOverlayService, i)
+                }
+            }
+        }
+        cmdRow.addView(cmdInput)
+        cmdRow.addView(sendBtn)
+        card.addView(cmdRow)
+
         cardView = card
 
         container.addView(bubble)
@@ -245,6 +297,18 @@ class JarvisFloatingOverlayService : Service(), AssistantStateBus.Listener {
         expanded = open
         bubbleView?.visibility = if (open) View.GONE else View.VISIBLE
         cardView?.visibility = if (open) View.VISIBLE else View.GONE
+        val wm = windowManager ?: return
+        val lp = layoutParams ?: return
+        val rv = rootView ?: return
+        lp.flags = if (open) {
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        }
+        try {
+            wm.updateViewLayout(rv, lp)
+        } catch (_: Exception) {
+        }
     }
 
     override fun onSnapshotChanged(snapshot: AssistantStateBus.Snapshot) {

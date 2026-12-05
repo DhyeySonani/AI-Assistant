@@ -19,7 +19,7 @@ jobs:
           python -m pip install -r requirements.txt "optimum[onnxruntime]" pyinstaller
           python -m pip install --force-reinstall --no-deps onnxruntime-directml
       - name: Download models & voices for standalone bundle
-        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb
+        run: python setup_models.py --languages en,hi --whisper-model medium --skip-argos --skip-nllb
       - name: Build single standalone Windows .exe (no Python required)
         shell: cmd
         run: |
@@ -45,7 +45,7 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt "optimum[onnxruntime]" pyinstaller
       - name: Download models & voices for standalone bundle
-        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb --skip-piper-cli
+        run: python setup_models.py --languages en,hi --whisper-model medium --skip-argos --skip-nllb --skip-piper-cli
       - name: Build single standalone Linux/ChromeOS binary (no Python required)
         run: |
           JARVIS_ONEFILE=1 python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec
@@ -67,7 +67,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt "optimum[onnxruntime]" pyinstaller
       - name: Download models & voices for standalone bundle
-        run: python setup_models.py --languages en,hi --whisper-model small --skip-argos --skip-nllb --skip-piper-cli
+        run: python setup_models.py --languages en,hi --whisper-model medium --skip-argos --skip-nllb --skip-piper-cli
       - name: Build standalone .app & .dmg via PyInstaller
         run: |
           python -m PyInstaller --noconfirm packaging/JarvisAssistant.spec

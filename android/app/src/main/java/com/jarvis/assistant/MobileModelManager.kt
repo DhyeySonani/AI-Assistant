@@ -11,9 +11,9 @@ object MobileModelManager {
     fun hasSpeechModels(context: Context): Boolean {
         val am = context.assets
         return assetExists(am, "$ASSET_ROOT/silero_vad.int8.onnx") &&
-            assetExists(am, "$ASSET_ROOT/whisper-small/encoder.int8.onnx") &&
-            assetExists(am, "$ASSET_ROOT/whisper-small/decoder.int8.onnx") &&
-            assetExists(am, "$ASSET_ROOT/whisper-small/tokens.txt")
+            assetExists(am, "$ASSET_ROOT/whisper-medium/encoder.int8.onnx") &&
+            assetExists(am, "$ASSET_ROOT/whisper-medium/decoder.int8.onnx") &&
+            assetExists(am, "$ASSET_ROOT/whisper-medium/tokens.txt")
     }
 
     fun hasPiperModels(context: Context): Boolean {

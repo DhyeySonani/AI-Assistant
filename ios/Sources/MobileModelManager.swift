@@ -25,9 +25,9 @@ public enum MobileModelPaths {
 
     public static func hasSpeechModels() -> Bool {
         fileURL("silero_vad.int8.onnx") != nil &&
-        fileURL("whisper-small/encoder.int8.onnx") != nil &&
-        fileURL("whisper-small/decoder.int8.onnx") != nil &&
-        fileURL("whisper-small/tokens.txt") != nil
+        fileURL("whisper-medium/encoder.int8.onnx") != nil &&
+        fileURL("whisper-medium/decoder.int8.onnx") != nil &&
+        fileURL("whisper-medium/tokens.txt") != nil
     }
 
     public static func hasPiperModels() -> Bool {

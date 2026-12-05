@@ -45,7 +45,7 @@ class OfflineVoiceEngine(
         private const val VAD_WINDOW_SAMPLES = 512
         private const val AWAKE_WINDOW_MS = 20_000L
         private val WAKE_REGEX = Regex(
-            """\b(?:(?:hey|ok|okay|hi|hello)[\s,]+)?(?:jarvis|jarvish|jarves|jervis|javis|jarviz|charvis|garvis|jarvus)\b[\s,.:;!?-]*""",
+            """\b(?:(?:hey|ok|okay|hi|hello)[\s,]+)?(?:jarvis|jarvish|jarves|jervis|javis|jarviz|charvis|garvis|jarvus|travis|javas|java's|jarv\s+is|jar\s+is|jadwis|jardis|jeremy)\b[\s,.:;!?-]*""",
             RegexOption.IGNORE_CASE
         )
         private val FALLBACK_LANGS = mapOf(
@@ -129,12 +129,12 @@ class OfflineVoiceEngine(
                             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80),
                             modelConfig = OfflineModelConfig(
                                 whisper = OfflineWhisperModelConfig(
-                                    encoder = "mobile_models/whisper-small/encoder.int8.onnx",
-                                    decoder = "mobile_models/whisper-small/decoder.int8.onnx",
+                                    encoder = "mobile_models/whisper-medium/encoder.int8.onnx",
+                                    decoder = "mobile_models/whisper-medium/decoder.int8.onnx",
                                     language = "",
                                     task = "transcribe",
                                 ),
-                                tokens = "mobile_models/whisper-small/tokens.txt",
+                                tokens = "mobile_models/whisper-medium/tokens.txt",
                                 numThreads = 2,
                                 modelType = "whisper",
                             ),
@@ -426,6 +426,7 @@ class OfflineVoiceEngine(
             if (re.containsMatchIn(clean)) {
                 var body = re.replace(clean, "").trim()
                 body = body.replace(Regex("""^\s*(?:please\s+)?(?:translate|how do you say|say)\s+""", RegexOption.IGNORE_CASE), "").trim()
+                body = body.trim('"', '\'', '“', '”', '‘', '’')
                 if (body.isNotEmpty()) {
                     return JSONObject()
                         .put("action", "translate")

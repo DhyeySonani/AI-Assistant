@@ -61,6 +61,25 @@ class AssistantForegroundService : Service() {
         )
         startForegroundCompat(notif)
 
+        // Start native Kotlin voice engine & unlock server immediately without waiting on Chaquopy Python
+        ensureVoiceEngineStarted(forceRestart = isRestart || action == ACTION_START_VOICE)
+        if (unlockServer == null) {
+            unlockServer = UnlockProtocolServer(this).also { it.start() }
+        }
+        if (android.provider.Settings.canDrawOverlays(this)) {
+            try {
+                startService(Intent(this, JarvisFloatingOverlayService::class.java))
+            } catch (_: Exception) {
+            }
+        }
+        when (action) {
+            ACTION_TOGGLE_MUTE -> voiceEngine?.toggleMute()
+            ACTION_WAKE_NOW -> voiceEngine?.wakeNow()
+        }
+        if (!manualText.isNullOrBlank()) {
+            voiceEngine?.processManualText(manualText)
+        }
+
         pythonExecutor.execute {
             try {
                 // Prioritize foreground UI/OS first; run Jarvis background startup at recessed CPU priority
@@ -71,17 +90,6 @@ class AssistantForegroundService : Service() {
             } catch (_: Throwable) {
             }
             runEmbeddedPython(restart = isRestart)
-            ensureVoiceEngineStarted(forceRestart = isRestart || action == ACTION_START_VOICE)
-            if (unlockServer == null) {
-                unlockServer = UnlockProtocolServer(this).also { it.start() }
-            }
-            when (action) {
-                ACTION_TOGGLE_MUTE -> voiceEngine?.toggleMute()
-                ACTION_WAKE_NOW -> voiceEngine?.wakeNow()
-            }
-            if (!manualText.isNullOrBlank()) {
-                voiceEngine?.processManualText(manualText)
-            }
         }
         return START_STICKY
     }
@@ -237,6 +245,27 @@ class AssistantForegroundService : Service() {
     private fun releaseLocks() {
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep Jarvis running continuously + keep floating bubble alive even when user swipes app from Recents
+        try {
+            val restartIntent = Intent(applicationContext, AssistantForegroundService::class.java).apply {
+                action = ACTION_START
+            }
+            val pi = PendingIntent.getService(
+                applicationContext, 99, restartIntent,
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val am = getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+            am?.set(
+                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                android.os.SystemClock.elapsedRealtime() + 400L,
+                pi
+            )
+        } catch (_: Exception) {
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

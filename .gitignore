@@ -24,3 +24,6 @@ ios/.build/
 ios/Sources/Resources/mobile_models/*
 !ios/Sources/Resources/mobile_models/.gitkeep
 linux/jarvis-assistant
+
+windows/_internal/
+windows/JarvisAssistantEngine.exe
